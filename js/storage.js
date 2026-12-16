@@ -1,9 +1,9 @@
 /**
- * Couche d'accès aux données (Storage) isolée du reste de l'application.
+ * Couche d'accès aux données (Storage) connectée à Supabase
+ * (PostgreSQL + Auth + Realtime WebSockets).
  *
- * V1 : Utilise localStorage pour la toile, les comptes et la session locale.
- * Évolution future : Remplacer le corps de ces fonctions par des appels
- * WebSocket / API REST sans modifier rules.js, canvas.js ni ui.js.
+ * Maintient un cache mémoire synchronisé pour garder des lectures rapides
+ * et instantanées pour le moteur de rendu (getCanvas, getPixel, getCurrentUser).
  */
 (function (global) {
   'use strict';
@@ -11,221 +11,402 @@
   const PixelWar = (global.PixelWar = global.PixelWar || {});
   const Config = PixelWar.Config;
 
-  function readJSON(key, fallback) {
-    try {
-      const raw = global.localStorage.getItem(key);
-      if (!raw) return fallback;
-      const parsed = JSON.parse(raw);
-      return parsed !== null && parsed !== undefined ? parsed : fallback;
-    } catch (_) {
-      return fallback;
-    }
-  }
+  let client = null;
+  let realtimeChannel = null;
+  let canvasCache = {};
+  let currentUser = null;
 
-  function writeJSON(key, value) {
-    global.localStorage.setItem(key, JSON.stringify(value));
-  }
+  let callbacks = {
+    onPixelUpdate: () => {},
+    onCanvasReset: () => {},
+    onUserChange: () => {},
+    onRealtimeStatus: () => {},
+    onPixelError: () => {}
+  };
 
   function normalizeUsername(username) {
     return typeof username === 'string' ? username.trim() : '';
   }
 
-  function isDefaultAdmin(username) {
-    return normalizeUsername(username).toLowerCase() === Config.DEFAULT_ADMIN.username.toLowerCase();
+  function toInternalEmail(username) {
+    return `${normalizeUsername(username).toLowerCase()}@${Config.SUPABASE.EMAIL_DOMAIN}`;
   }
 
-  function saveUsers(users) {
-    writeJSON(Config.STORAGE_KEYS.USERS, users);
+  function getClient() {
+    if (!client && global.supabase && typeof global.supabase.createClient === 'function') {
+      client = global.supabase.createClient(
+        Config.SUPABASE.URL,
+        Config.SUPABASE.PUBLISHABLE_KEY
+      );
+    }
+    return client;
   }
 
-  /**
-   * Initialise le stockage et crée le compte admin par défaut s'il n'existe aucun compte.
-   */
-  function init() {
-    const users = readJSON(Config.STORAGE_KEYS.USERS, null);
-    if (!Array.isArray(users) || users.length === 0) {
-      saveUsers([
-        {
-          username: Config.DEFAULT_ADMIN.username,
-          password: Config.DEFAULT_ADMIN.password,
-          role: Config.DEFAULT_ADMIN.role,
-          approved: true,
-          createdAt: Date.now()
+  async function fetchOwnProfile(userId) {
+    const sb = getClient();
+    if (!sb || !userId) return null;
+
+    const { data, error } = await sb
+      .from('profiles')
+      .select('id, username, role, approved, created_at')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return data;
+  }
+
+  async function loadAllPixels() {
+    const sb = getClient();
+    if (!sb) return {};
+
+    const nextCache = {};
+    const pageSize = 1000;
+    let from = 0;
+
+    while (true) {
+      const { data, error } = await sb
+        .from('pixels')
+        .select('x, y, color, author, updated_at')
+        .range(from, from + pageSize - 1);
+
+      if (error || !Array.isArray(data) || data.length === 0) break;
+
+      for (const row of data) {
+        nextCache[`${row.x},${row.y}`] = {
+          color: row.color,
+          author: row.author,
+          updatedAt: row.updated_at ? Date.parse(row.updated_at) : Date.now()
+        };
+      }
+
+      if (data.length < pageSize) break;
+      from += pageSize;
+    }
+
+    canvasCache = nextCache;
+    return canvasCache;
+  }
+
+  function subscribeRealtime() {
+    const sb = getClient();
+    if (!sb) return;
+
+    if (realtimeChannel) {
+      sb.removeChannel(realtimeChannel);
+    }
+
+    realtimeChannel = sb
+      .channel('pixel-war')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'pixels' },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldRow = payload.old;
+            if (oldRow && typeof oldRow.x === 'number' && typeof oldRow.y === 'number') {
+              delete canvasCache[`${oldRow.x},${oldRow.y}`];
+              callbacks.onPixelUpdate(oldRow.x, oldRow.y, null);
+            }
+            return;
+          }
+
+          const row = payload.new;
+          if (!row) return;
+          const pixel = {
+            color: row.color,
+            author: row.author,
+            updatedAt: row.updated_at ? Date.parse(row.updated_at) : Date.now()
+          };
+          canvasCache[`${row.x},${row.y}`] = pixel;
+          callbacks.onPixelUpdate(row.x, row.y, pixel);
         }
-      ]);
-    }
+      )
+      .on('broadcast', { event: 'canvas_reset' }, () => {
+        canvasCache = {};
+        callbacks.onCanvasReset();
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'profiles' },
+        (payload) => {
+          const updated = payload.new;
+          if (payload.eventType === 'DELETE' && payload.old && currentUser && payload.old.id === currentUser.id) {
+            currentUser = null;
+            sb.auth.signOut().catch(() => {});
+            callbacks.onUserChange(null);
+            return;
+          }
+          if (updated && currentUser && updated.id === currentUser.id) {
+            currentUser = updated;
+            callbacks.onUserChange(currentUser);
+          } else if (currentUser && currentUser.role === 'admin') {
+            callbacks.onUserChange(currentUser);
+          }
+        }
+      )
+      .subscribe((status) => {
+        callbacks.onRealtimeStatus(status === 'SUBSCRIBED');
+      });
+  }
 
-    const canvas = readJSON(Config.STORAGE_KEYS.CANVAS, null);
-    if (!canvas || typeof canvas !== 'object' || Array.isArray(canvas)) {
-      writeJSON(Config.STORAGE_KEYS.CANVAS, {});
+  async function extractFunctionError(data, error, fallback) {
+    if (data && data.error) return data.error;
+    if (error && error.context && typeof error.context.json === 'function') {
+      try {
+        const body = await error.context.json();
+        if (body && body.error) return body.error;
+      } catch (_) {
+        // Ignore les réponses non JSON
+      }
     }
+    return (error && error.message) || fallback;
   }
 
   /**
-   * Retourne la carte complète des pixels posés : { "x,y": { color, author, updatedAt } }.
+   * Initialise Supabase, restaure la session, charge la toile et démarre le Realtime.
    */
+  async function init(userCallbacks = {}) {
+    callbacks = { ...callbacks, ...userCallbacks };
+    const sb = getClient();
+    if (!sb) return;
+
+    const { data: sessionData } = await sb.auth.getSession();
+    const sessionUser = sessionData && sessionData.session ? sessionData.session.user : null;
+    if (sessionUser) {
+      currentUser = await fetchOwnProfile(sessionUser.id);
+    }
+
+    sb.auth.onAuthStateChange((_event, session) => {
+      if (!session || !session.user) {
+        if (currentUser !== null) {
+          currentUser = null;
+          callbacks.onUserChange(null);
+        }
+        return;
+      }
+      const uid = session.user.id;
+      if (!currentUser || currentUser.id !== uid) {
+        fetchOwnProfile(uid).then((profile) => {
+          currentUser = profile;
+          callbacks.onUserChange(currentUser);
+        });
+      }
+    });
+
+    await loadAllPixels();
+    subscribeRealtime();
+  }
+
   function getCanvas() {
-    const data = readJSON(Config.STORAGE_KEYS.CANVAS, {});
-    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    return canvasCache;
   }
 
-  /**
-   * Retourne les données d'un pixel précis ou null s'il n'a jamais été peint.
-   */
   function getPixel(x, y) {
-    const canvas = getCanvas();
-    return canvas[`${x},${y}`] || null;
+    return canvasCache[`${x},${y}`] || null;
   }
 
   /**
-   * Enregistre un pixel sur la toile.
+   * Met à jour optimistiquement le cache puis persiste sur Supabase (avec rollback si rejeté).
    */
   function savePixel(x, y, color, author) {
-    const canvas = getCanvas();
+    const key = `${x},${y}`;
+    const prevPixel = canvasCache[key] ? { ...canvasCache[key] } : null;
+    const nextColor = color.toUpperCase();
     const pixel = {
-      color,
+      color: nextColor,
       author,
       updatedAt: Date.now()
     };
-    canvas[`${x},${y}`] = pixel;
-    writeJSON(Config.STORAGE_KEYS.CANVAS, canvas);
+    canvasCache[key] = pixel;
+
+    const sb = getClient();
+    if (sb && currentUser) {
+      sb.from('pixels')
+        .upsert(
+          {
+            x,
+            y,
+            color: nextColor,
+            author: currentUser.username,
+            author_id: currentUser.id
+          },
+          { onConflict: 'x,y' }
+        )
+        .then(({ error }) => {
+          if (error) {
+            if (prevPixel) {
+              canvasCache[key] = prevPixel;
+            } else {
+              delete canvasCache[key];
+            }
+            callbacks.onPixelUpdate(x, y, prevPixel);
+            callbacks.onPixelError(error.message || 'Impossible de sauvegarder le pixel.');
+          }
+        });
+    }
+
     return pixel;
   }
 
   /**
-   * Réinitialise intégralement la toile.
+   * Réinitialise toute la toile en base (réservé admin via RLS) et prévient les clients.
    */
-  function resetCanvas() {
-    writeJSON(Config.STORAGE_KEYS.CANVAS, {});
-  }
+  async function resetCanvas() {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
 
-  /**
-   * Retourne la liste de tous les comptes enregistrés.
-   */
-  function getUsers() {
-    const users = readJSON(Config.STORAGE_KEYS.USERS, []);
-    return Array.isArray(users) ? users : [];
-  }
-
-  /**
-   * Recherche un compte par pseudo (insensible à la casse).
-   */
-  function getUser(username) {
-    const target = normalizeUsername(username).toLowerCase();
-    if (!target) return null;
-    return getUsers().find((u) => u.username.toLowerCase() === target) || null;
-  }
-
-  /**
-   * Crée un nouveau compte utilisateur.
-   * Par défaut approved vaut false (inscription standard en attente de validation).
-   */
-  function createUser(username, password, options = {}) {
-    const cleanName = normalizeUsername(username);
-    const rawPassword = typeof password === 'string' ? password : '';
-
-    if (cleanName.length < 2 || cleanName.length > 24) {
-      return { ok: false, error: 'Le pseudo doit contenir entre 2 et 24 caractères.' };
-    }
-    if (!/^[a-zA-Z0-9_-]+$/.test(cleanName)) {
-      return { ok: false, error: 'Le pseudo accepte uniquement lettres, chiffres, - et _.' };
-    }
-    if (rawPassword.length < 1) {
-      return { ok: false, error: 'Veuillez saisir un mot de passe.' };
-    }
-    if (getUser(cleanName)) {
-      return { ok: false, error: 'Ce pseudo est déjà utilisé.' };
+    const { error } = await sb.from('pixels').delete().gte('x', 0);
+    if (error) {
+      return { ok: false, error: error.message || 'Échec de la réinitialisation.' };
     }
 
-    const user = {
-      username: cleanName,
-      password: rawPassword,
-      role: options.role === 'admin' ? 'admin' : 'player',
-      approved: Boolean(options.approved),
-      createdAt: Date.now()
-    };
-
-    const users = getUsers();
-    users.push(user);
-    saveUsers(users);
-    return { ok: true, user };
-  }
-
-  /**
-   * Vérifie les identifiants de connexion.
-   */
-  function authenticate(username, password) {
-    const user = getUser(username);
-    if (!user || user.password !== password) {
-      return { ok: false, error: 'Pseudo ou mot de passe incorrect.' };
-    }
-    return { ok: true, user };
-  }
-
-  /**
-   * Approuve ou révoque un compte utilisateur.
-   */
-  function setUserApproval(username, approved) {
-    const users = getUsers();
-    const target = normalizeUsername(username).toLowerCase();
-    const index = users.findIndex((u) => u.username.toLowerCase() === target);
-
-    if (index === -1) {
-      return { ok: false, error: 'Compte introuvable.' };
-    }
-    if (isDefaultAdmin(users[index].username) && !approved) {
-      return { ok: false, error: 'Impossible de retirer la validation du compte admin principal.' };
-    }
-
-    users[index] = {
-      ...users[index],
-      approved: Boolean(approved)
-    };
-    saveUsers(users);
-    return { ok: true, user: users[index] };
-  }
-
-  /**
-   * Supprime un compte utilisateur (sauf le compte admin principal).
-   */
-  function deleteUser(username) {
-    const cleanName = normalizeUsername(username);
-    if (isDefaultAdmin(cleanName)) {
-      return { ok: false, error: 'Le compte admin principal ne peut pas être supprimé.' };
-    }
-
-    const users = getUsers();
-    const target = cleanName.toLowerCase();
-    const nextUsers = users.filter((u) => u.username.toLowerCase() !== target);
-
-    if (nextUsers.length === users.length) {
-      return { ok: false, error: 'Compte introuvable.' };
-    }
-
-    saveUsers(nextUsers);
-
-    const active = getCurrentUser();
-    if (active && active.username.toLowerCase() === target) {
-      clearCurrentSession();
+    canvasCache = {};
+    if (realtimeChannel) {
+      await realtimeChannel.send({
+        type: 'broadcast',
+        event: 'canvas_reset',
+        payload: {}
+      });
     }
     return { ok: true };
   }
 
   /**
-   * Retourne l'utilisateur actuellement connecté, ou null si hors-ligne / supprimé.
+   * Retourne la liste complète des profils (réservé admin via RLS).
    */
+  async function getUsers() {
+    const sb = getClient();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from('profiles')
+      .select('id, username, role, approved, created_at')
+      .order('created_at', { ascending: true });
+
+    if (error || !Array.isArray(data)) return [];
+    return data;
+  }
+
+  /**
+   * Crée un compte via l'Edge Function `manage-accounts`.
+   */
+  async function createUser(username, password, options = {}) {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
+
+    const action = options.approved ? 'admin_create_user' : 'register';
+    const { data, error } = await sb.functions.invoke('manage-accounts', {
+      body: {
+        action,
+        username: normalizeUsername(username),
+        password
+      }
+    });
+
+    if (error || !data || !data.ok) {
+      const msg = await extractFunctionError(data, error, 'Impossible de créer le compte.');
+      return { ok: false, error: msg };
+    }
+
+    // Lors d'une inscription publique, connecte immédiatement le joueur en mode observation
+    if (!options.approved) {
+      const authRes = await authenticate(username, password);
+      if (!authRes.ok) {
+        return { ok: true, user: data.user };
+      }
+      return { ok: true, user: authRes.user };
+    }
+
+    return { ok: true, user: data.user };
+  }
+
+  /**
+   * Authentifie un utilisateur via Supabase Auth (pseudo mappé en email interne).
+   */
+  async function authenticate(username, password) {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
+
+    const cleanName = normalizeUsername(username);
+    if (!cleanName || !password) {
+      return { ok: false, error: 'Veuillez renseigner pseudo et mot de passe.' };
+    }
+
+    const { data, error } = await sb.auth.signInWithPassword({
+      email: toInternalEmail(cleanName),
+      password
+    });
+
+    if (error || !data || !data.user) {
+      return { ok: false, error: 'Pseudo ou mot de passe incorrect.' };
+    }
+
+    const profile = await fetchOwnProfile(data.user.id);
+    if (!profile) {
+      await sb.auth.signOut();
+      return { ok: false, error: 'Profil utilisateur introuvable.' };
+    }
+
+    currentUser = profile;
+    return { ok: true, user: profile };
+  }
+
+  /**
+   * Approuve ou révoque un compte (RLS vérifie le rôle admin).
+   */
+  async function setUserApproval(userId, approved) {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
+
+    const { data, error } = await sb
+      .from('profiles')
+      .update({ approved: Boolean(approved) })
+      .eq('id', userId)
+      .select('id, username, role, approved, created_at')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Action refusée.' };
+    }
+
+    if (currentUser && currentUser.id === data.id) {
+      currentUser = data;
+    }
+    return { ok: true, user: data };
+  }
+
+  /**
+   * Supprime un compte utilisateur via l'Edge Function `manage-accounts`.
+   */
+  async function deleteUser(userId) {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
+
+    const { data, error } = await sb.functions.invoke('manage-accounts', {
+      body: {
+        action: 'admin_delete_user',
+        userId
+      }
+    });
+
+    if (error || !data || !data.ok) {
+      const msg = await extractFunctionError(data, error, 'Impossible de supprimer ce compte.');
+      return { ok: false, error: msg };
+    }
+
+    return { ok: true };
+  }
+
   function getCurrentUser() {
-    const sessionUsername = global.localStorage.getItem(Config.STORAGE_KEYS.SESSION);
-    if (!sessionUsername) return null;
-    return getUser(sessionUsername);
+    return currentUser;
   }
 
-  function setCurrentSession(username) {
-    global.localStorage.setItem(Config.STORAGE_KEYS.SESSION, normalizeUsername(username));
-  }
-
-  function clearCurrentSession() {
-    global.localStorage.removeItem(Config.STORAGE_KEYS.SESSION);
+  async function clearCurrentSession() {
+    const sb = getClient();
+    currentUser = null;
+    if (sb) {
+      await sb.auth.signOut();
+    }
   }
 
   PixelWar.Storage = {
@@ -235,13 +416,11 @@
     savePixel,
     resetCanvas,
     getUsers,
-    getUser,
     createUser,
     authenticate,
     setUserApproval,
     deleteUser,
     getCurrentUser,
-    setCurrentSession,
     clearCurrentSession
   };
 })(window);

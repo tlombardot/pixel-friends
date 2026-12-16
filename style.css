@@ -116,6 +116,22 @@ body {
   color: var(--amber);
 }
 
+.hud-live {
+  padding: 1px 5px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: #3d3017;
+  color: var(--amber);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.hud-live--on {
+  background: #1b422d;
+  color: var(--mint);
+}
+
 .hover-info__author {
   font-size: 11px;
   color: var(--text-muted);

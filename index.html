@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pixel War — Atelier</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
   <script src="js/config.js" defer></script>
   <script src="js/storage.js" defer></script>
   <script src="js/rules.js" defer></script>
@@ -24,6 +25,8 @@
         <span id="hover-coords" class="hover-info__coords">(—, —)</span>
         <span class="hud-sep" aria-hidden="true">·</span>
         <span id="hud-zoom" class="hud-zoom">8×</span>
+        <span class="hud-sep" aria-hidden="true">·</span>
+        <span id="hud-live" class="hud-live" title="Statut temps réel">SYNC</span>
       </div>
       <span id="hover-author" class="hover-info__author">Survolez la toile</span>
     </div>
@@ -210,7 +213,6 @@
           </label>
           <p id="login-error" class="form-feedback form-feedback--error"></p>
           <button type="submit" class="btn btn--primary btn--full">Se connecter</button>
-          <p class="hint-text">Compte admin initial : <code>admin</code> / <code>admin</code></p>
         </form>
 
         <form id="register-form" class="modal-form hidden">
@@ -220,7 +222,7 @@
           </label>
           <label class="field">
             <span>Mot de passe</span>
-            <input id="register-password" type="password" autocomplete="new-password" required />
+            <input id="register-password" type="password" minlength="6" placeholder="6 caractères minimum" autocomplete="new-password" required />
           </label>
           <p class="hint-text">Les nouveaux comptes doivent être validés par un administrateur avant de pouvoir dessiner.</p>
           <p id="register-error" class="form-feedback form-feedback--error"></p>
@@ -259,7 +261,7 @@
           <h3>Créer un compte approuvé (ami)</h3>
           <form id="admin-friend-form" class="inline-form">
             <input id="friend-username" type="text" placeholder="Pseudo" minlength="2" maxlength="24" required />
-            <input id="friend-password" type="password" placeholder="Mot de passe" required />
+            <input id="friend-password" type="password" placeholder="Mot de passe (6+ car.)" minlength="6" required />
             <button type="submit" class="btn btn--primary">Créer</button>
           </form>
           <p id="friend-feedback" class="form-feedback"></p>

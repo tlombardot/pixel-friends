@@ -1,7 +1,7 @@
 /**
  * Configuration centralisée de Pixel War.
- * Toutes les constantes de grille, palette et règles sont regroupées ici
- * pour faciliter les évolutions futures (ex: synchronisation serveur).
+ * Contient les constantes de grille, la palette, les règles et
+ * les identifiants publics Supabase (URL + clé publique publishable).
  */
 (function (global) {
   'use strict';
@@ -35,19 +35,18 @@
       GRID_MIN_ZOOM: 4
     }),
 
-    // Clés de persistance localStorage
+    // Clés de persistance locale (masque modèle)
     STORAGE_KEYS: Object.freeze({
-      CANVAS: 'pixelwar_canvas_v1',
-      USERS: 'pixelwar_users_v1',
-      SESSION: 'pixelwar_session_v1',
       MASK: 'pixelwar_mask_v1'
     }),
 
-    // Compte administrateur par défaut créé au premier lancement
-    DEFAULT_ADMIN: Object.freeze({
-      username: 'admin',
-      password: 'admin',
-      role: 'admin'
-    })
+    // Configuration publique Supabase (sécurisée par RLS côté Postgres)
+    SUPABASE: Object.freeze({
+      URL: 'https://cudqruqulrpaangzegal.supabase.co',
+      PUBLISHABLE_KEY: 'sb_publishable_4WVGIQ90nLCqBXH4YvKqag_lZKLOfIx',
+      EMAIL_DOMAIN: 'pixelfriends.app'
+    }),
+
+    PROTECTED_ADMIN_USERNAME: 'admin'
   });
 })(window);

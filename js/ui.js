@@ -26,6 +26,7 @@
     dom.hoverSwatch = document.getElementById('hover-swatch');
     dom.hoverCoords = document.getElementById('hover-coords');
     dom.hudZoom = document.getElementById('hud-zoom');
+    dom.hudLive = document.getElementById('hud-live');
     dom.hoverAuthor = document.getElementById('hover-author');
     dom.hoverMaskChip = document.getElementById('hover-mask-chip');
     dom.hoverMaskSwatch = document.getElementById('hover-mask-swatch');
@@ -213,6 +214,12 @@
     dom.hudZoom.textContent = `${Math.round(scale * 10) / 10}×`;
   }
 
+  function updateRealtimeStatus(isLive) {
+    if (!dom.hudLive) return;
+    dom.hudLive.textContent = isLive ? 'LIVE' : 'SYNC';
+    dom.hudLive.classList.toggle('hud-live--on', Boolean(isLive));
+  }
+
   function syncMaskUI(maskState) {
     dom.maskControls.classList.toggle('hidden', !maskState.active);
 
@@ -247,6 +254,15 @@
     Canvas.requestRender();
   }
 
+  async function refreshAdminBadge() {
+    const user = Storage.getCurrentUser();
+    if (!user || user.role !== 'admin') return;
+    const users = await Storage.getUsers();
+    const pendingCount = users.filter((u) => !u.approved).length;
+    dom.adminBadge.textContent = String(pendingCount);
+    dom.adminBadge.classList.toggle('hidden', pendingCount === 0);
+  }
+
   function refreshAuthUI() {
     const user = Storage.getCurrentUser();
     const isAdmin = Boolean(user && user.role === 'admin');
@@ -268,9 +284,9 @@
 
     dom.btnAdmin.classList.toggle('hidden', !isAdmin);
     if (isAdmin) {
-      const pendingCount = Storage.getUsers().filter((u) => !u.approved).length;
-      dom.adminBadge.textContent = String(pendingCount);
-      dom.adminBadge.classList.toggle('hidden', pendingCount === 0);
+      refreshAdminBadge();
+    } else {
+      dom.adminBadge.classList.add('hidden');
     }
 
     if (!user) {
@@ -318,14 +334,17 @@
     }
   }
 
-  function renderAdminPanel() {
+  async function renderAdminPanel() {
     const currentUser = Storage.getCurrentUser();
     if (!currentUser || currentUser.role !== 'admin') {
       closeAllModals();
       return;
     }
 
-    const users = Storage.getUsers();
+    dom.pendingList.innerHTML = '<p class="muted-text">Chargement…</p>';
+    dom.usersList.innerHTML = '<p class="muted-text">Chargement…</p>';
+
+    const users = await Storage.getUsers();
     const pendingUsers = users.filter((u) => !u.approved);
 
     dom.pendingList.innerHTML = '';
@@ -350,10 +369,16 @@
         approveBtn.type = 'button';
         approveBtn.className = 'btn btn--sm btn--success';
         approveBtn.textContent = 'Approuver';
-        approveBtn.addEventListener('click', () => {
-          Storage.setUserApproval(user.username, true);
+        approveBtn.addEventListener('click', async () => {
+          approveBtn.disabled = true;
+          const res = await Storage.setUserApproval(user.id, true);
+          if (!res.ok) {
+            showToast(res.error, 'warning');
+            approveBtn.disabled = false;
+            return;
+          }
           refreshAuthUI();
-          renderAdminPanel();
+          await renderAdminPanel();
           showToast(`${user.username} approuvé.`, 'success');
         });
 
@@ -361,10 +386,16 @@
         rejectBtn.type = 'button';
         rejectBtn.className = 'btn btn--sm btn--danger';
         rejectBtn.textContent = 'Refuser';
-        rejectBtn.addEventListener('click', () => {
-          Storage.deleteUser(user.username);
+        rejectBtn.addEventListener('click', async () => {
+          rejectBtn.disabled = true;
+          const res = await Storage.deleteUser(user.id);
+          if (!res.ok) {
+            showToast(res.error, 'warning');
+            rejectBtn.disabled = false;
+            return;
+          }
           refreshAuthUI();
-          renderAdminPanel();
+          await renderAdminPanel();
           showToast(`Demande de ${user.username} refusée.`, 'info');
         });
 
@@ -402,7 +433,7 @@
       row.appendChild(info);
 
       const isRootAdmin =
-        user.username.toLowerCase() === Config.DEFAULT_ADMIN.username.toLowerCase();
+        user.username.toLowerCase() === Config.PROTECTED_ADMIN_USERNAME.toLowerCase();
 
       if (!isRootAdmin) {
         const actions = document.createElement('div');
@@ -412,10 +443,16 @@
         toggleBtn.type = 'button';
         toggleBtn.className = 'btn btn--sm btn--ghost';
         toggleBtn.textContent = user.approved ? 'Révoquer' : 'Approuver';
-        toggleBtn.addEventListener('click', () => {
-          Storage.setUserApproval(user.username, !user.approved);
+        toggleBtn.addEventListener('click', async () => {
+          toggleBtn.disabled = true;
+          const res = await Storage.setUserApproval(user.id, !user.approved);
+          if (!res.ok) {
+            showToast(res.error, 'warning');
+            toggleBtn.disabled = false;
+            return;
+          }
           refreshAuthUI();
-          renderAdminPanel();
+          await renderAdminPanel();
         });
 
         const deleteBtn = document.createElement('button');
@@ -423,10 +460,16 @@
         deleteBtn.className = 'btn btn--sm btn--danger';
         deleteBtn.textContent = 'Supprimer';
         deleteBtn.addEventListener('click', () => {
-          requestConfirm(`del:${user.username}`, deleteBtn, 'Confirmer ?', () => {
-            Storage.deleteUser(user.username);
+          requestConfirm(`del:${user.username}`, deleteBtn, 'Confirmer ?', async () => {
+            deleteBtn.disabled = true;
+            const res = await Storage.deleteUser(user.id);
+            if (!res.ok) {
+              showToast(res.error, 'warning');
+              deleteBtn.disabled = false;
+              return;
+            }
             refreshAuthUI();
-            renderAdminPanel();
+            await renderAdminPanel();
             showToast(`Compte ${user.username} supprimé.`, 'info');
           });
         });
@@ -619,53 +662,71 @@
     dom.tabLogin.addEventListener('click', () => setAuthTab('login'));
     dom.tabRegister.addEventListener('click', () => setAuthTab('register'));
 
-    dom.loginForm.addEventListener('submit', (e) => {
+    dom.loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const res = Storage.authenticate(dom.loginUsername.value, dom.loginPassword.value);
+      const submitBtn = dom.loginForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      dom.loginError.textContent = '';
+
+      const res = await Storage.authenticate(dom.loginUsername.value, dom.loginPassword.value);
+      submitBtn.disabled = false;
+
       if (!res.ok) {
         dom.loginError.textContent = res.error;
         return;
       }
-      Storage.setCurrentSession(res.user.username);
+
       dom.loginForm.reset();
-      dom.loginError.textContent = '';
       refreshAuthUI();
       closeAllModals();
       showToast(`Connecté en tant que ${res.user.username}.`, 'success');
     });
 
-    dom.registerForm.addEventListener('submit', (e) => {
+    dom.registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const res = Storage.createUser(dom.registerUsername.value, dom.registerPassword.value, {
+      const submitBtn = dom.registerForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      dom.registerError.textContent = '';
+
+      const res = await Storage.createUser(dom.registerUsername.value, dom.registerPassword.value, {
         approved: false
       });
+      submitBtn.disabled = false;
+
       if (!res.ok) {
         dom.registerError.textContent = res.error;
         return;
       }
-      Storage.setCurrentSession(res.user.username);
+
       dom.registerForm.reset();
-      dom.registerError.textContent = '';
       refreshAuthUI();
       closeAllModals();
       showToast('Compte créé. En attente de validation par un admin.', 'warning');
     });
 
-    dom.btnLogout.addEventListener('click', () => {
-      Storage.clearCurrentSession();
+    dom.btnLogout.addEventListener('click', async () => {
+      dom.btnLogout.disabled = true;
+      await Storage.clearCurrentSession();
+      dom.btnLogout.disabled = false;
       refreshAuthUI();
       closeAllModals();
       showToast('Déconnecté.', 'info');
     });
 
-    dom.friendForm.addEventListener('submit', (e) => {
+    dom.friendForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const currentUser = Storage.getCurrentUser();
       if (!currentUser || currentUser.role !== 'admin') return;
 
-      const res = Storage.createUser(dom.friendUsername.value, dom.friendPassword.value, {
+      const submitBtn = dom.friendForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      dom.friendFeedback.textContent = '';
+
+      const res = await Storage.createUser(dom.friendUsername.value, dom.friendPassword.value, {
         approved: true
       });
+      submitBtn.disabled = false;
+
       if (!res.ok) {
         dom.friendFeedback.className = 'form-feedback form-feedback--error';
         dom.friendFeedback.textContent = res.error;
@@ -676,15 +737,23 @@
       dom.friendFeedback.className = 'form-feedback form-feedback--success';
       dom.friendFeedback.textContent = `Compte "${res.user.username}" créé et approuvé.`;
       refreshAuthUI();
-      renderAdminPanel();
+      await renderAdminPanel();
     });
 
     dom.btnResetCanvas.addEventListener('click', () => {
       const currentUser = Storage.getCurrentUser();
       if (!currentUser || currentUser.role !== 'admin') return;
 
-      requestConfirm('reset-canvas', dom.btnResetCanvas, 'Confirmer la réinitialisation ?', () => {
-        Storage.resetCanvas();
+      requestConfirm('reset-canvas', dom.btnResetCanvas, 'Confirmer la réinitialisation ?', async () => {
+        dom.btnResetCanvas.disabled = true;
+        const res = await Storage.resetCanvas();
+        dom.btnResetCanvas.disabled = false;
+
+        if (!res.ok) {
+          showToast(res.error, 'warning');
+          return;
+        }
+
         Canvas.loadFromStorage({});
         dom.btnResetCanvas.textContent = 'Réinitialiser la toile';
         dom.btnResetCanvas.classList.remove('btn--confirming');
@@ -724,8 +793,7 @@
     });
   }
 
-  function bootstrap() {
-    Storage.init();
+  async function bootstrap() {
     cacheDom();
     renderPalette();
     selectColor(selectedColor);
@@ -740,11 +808,34 @@
       onZoomChange: updateZoomReadout
     });
     Canvas.setSelectedColor(selectedColor);
-    Canvas.loadFromStorage(Storage.getCanvas());
 
     dom.btnGrid.classList.toggle('keycap--active', Canvas.isGridVisible());
-    refreshAuthUI();
     bindEvents();
+
+    await Storage.init({
+      onPixelUpdate: (x, y, pixel) => {
+        Canvas.setPixel(x, y, pixel ? pixel.color : Config.DEFAULT_COLOR);
+        if (lastHover.x === x && lastHover.y === y) {
+          updateHoverTooltip(x, y);
+        }
+      },
+      onCanvasReset: () => {
+        Canvas.loadFromStorage({});
+        updateHoverTooltip(lastHover.x, lastHover.y);
+        showToast('La toile a été réinitialisée.', 'info');
+      },
+      onUserChange: () => {
+        refreshAuthUI();
+        if (!dom.adminModal.classList.contains('hidden')) {
+          renderAdminPanel();
+        }
+      },
+      onRealtimeStatus: updateRealtimeStatus,
+      onPixelError: (msg) => showToast(msg, 'warning')
+    });
+
+    Canvas.loadFromStorage(Storage.getCanvas());
+    refreshAuthUI();
   }
 
   document.addEventListener('DOMContentLoaded', bootstrap);
