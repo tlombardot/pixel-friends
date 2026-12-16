@@ -15,6 +15,9 @@
   let bufferCanvas = null;
   let bufferCtx = null;
   let backdropPattern = null;
+  let emptyCheckerPattern = null;
+  let viewReady = false;
+  let saveViewTimer = null;
 
   const state = {
     gridWidth: Config.GRID_WIDTH,
@@ -91,6 +94,53 @@
     return backdropPattern;
   }
 
+  function buildEmptyCheckerPattern() {
+    if (emptyCheckerPattern || !global.document) return emptyCheckerPattern;
+    const tile = global.document.createElement('canvas');
+    tile.width = 16;
+    tile.height = 16;
+    const tctx = tile.getContext('2d');
+    tctx.fillStyle = Config.DEFAULT_COLOR;
+    tctx.fillRect(0, 0, 16, 16);
+    tctx.fillStyle = Config.CANVAS.EMPTY_CELL_ALT;
+    tctx.fillRect(8, 0, 8, 8);
+    tctx.fillRect(0, 8, 8, 8);
+    emptyCheckerPattern = ctx.createPattern(tile, 'repeat');
+    return emptyCheckerPattern;
+  }
+
+  function saveViewNow() {
+    if (!viewReady || !state.viewportWidth || !state.viewportHeight || !state.scale) return;
+    const centerX = (state.viewportWidth / 2 - state.offsetX) / state.scale;
+    const centerY = (state.viewportHeight / 2 - state.offsetY) / state.scale;
+    const payload = {
+      centerX: Math.round(centerX * 100) / 100,
+      centerY: Math.round(centerY * 100) / 100,
+      scale: Math.round(state.scale * 1000) / 1000
+    };
+    try {
+      global.localStorage.setItem(Config.STORAGE_KEYS.VIEW, JSON.stringify(payload));
+    } catch (_) {
+      // Ignore les restrictions éventuelles de stockage local
+    }
+  }
+
+  function scheduleSaveView() {
+    if (!viewReady) return;
+    global.clearTimeout(saveViewTimer);
+    saveViewTimer = global.setTimeout(() => {
+      saveViewTimer = null;
+      saveViewNow();
+    }, 200);
+  }
+
+  function flushSaveView() {
+    if (!viewReady) return;
+    global.clearTimeout(saveViewTimer);
+    saveViewTimer = null;
+    saveViewNow();
+  }
+
   function resizeViewport() {
     if (!canvasEl) return;
     const dpr = global.devicePixelRatio || 1;
@@ -162,6 +212,9 @@
       return Config.DEFAULT_COLOR;
     }
     const data = bufferCtx.getImageData(x, y, 1, 1).data;
+    if (data[3] === 0) {
+      return Config.DEFAULT_COLOR;
+    }
     return rgbToHex(data[0], data[1], data[2]);
   }
 
@@ -180,6 +233,7 @@
     state.offsetY = anchorY - worldY * state.scale;
 
     callbacks.onZoomChange(state.scale);
+    scheduleSaveView();
     scheduleRender();
     return state.scale;
   }
@@ -348,7 +402,51 @@
     ctx.fillStyle = '#0a090d';
     ctx.fillRect(Math.round(state.offsetX) + 6, Math.round(state.offsetY) + 6, Math.round(drawW), Math.round(drawH));
 
-    // Rendu pixel-perfect de la toile
+    // Fond de feuille nocturne + damier discret sur les cases vierges pour détacher les pixels noirs
+    const visX = Math.max(0, state.offsetX);
+    const visY = Math.max(0, state.offsetY);
+    const visRight = Math.min(w, state.offsetX + drawW);
+    const visBottom = Math.min(h, state.offsetY + drawH);
+    const visW = visRight - visX;
+    const visH = visBottom - visY;
+
+    if (visW > 0 && visH > 0) {
+      ctx.fillStyle = Config.DEFAULT_COLOR;
+      ctx.fillRect(visX, visY, visW, visH);
+
+      if (state.scale >= Config.CANVAS.CHECKER_CELL_MIN_ZOOM) {
+        const startX = Math.max(0, Math.floor(-state.offsetX / state.scale));
+        const endX = Math.min(state.gridWidth, Math.ceil((w - state.offsetX) / state.scale));
+        const startY = Math.max(0, Math.floor(-state.offsetY / state.scale));
+        const endY = Math.min(state.gridHeight, Math.ceil((h - state.offsetY) / state.scale));
+
+        ctx.fillStyle = Config.CANVAS.EMPTY_CELL_ALT;
+        ctx.beginPath();
+        for (let gy = startY; gy < endY; gy++) {
+          const cy = state.offsetY + gy * state.scale;
+          for (let gx = startX; gx < endX; gx++) {
+            if (((gx + gy) & 1) === 1) {
+              ctx.rect(state.offsetX + gx * state.scale, cy, state.scale, state.scale);
+            }
+          }
+        }
+        ctx.fill();
+      } else if (state.scale >= Config.CANVAS.GRID_MIN_ZOOM) {
+        const checker = buildEmptyCheckerPattern();
+        if (checker) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(visX, visY, visW, visH);
+          ctx.clip();
+          ctx.translate(state.offsetX, state.offsetY);
+          ctx.fillStyle = checker;
+          ctx.fillRect(visX - state.offsetX, visY - state.offsetY, visW, visH);
+          ctx.restore();
+        }
+      }
+    }
+
+    // Rendu pixel-perfect des pixels posés par-dessus le fond
     ctx.drawImage(
       bufferCanvas,
       0,
@@ -564,6 +662,7 @@
         state.isPanning = false;
         state.panPointerId = null;
         updateCursor();
+        scheduleSaveView();
       }
       if (state.isMovingMask && e.pointerId === state.maskDragPointerId) {
         state.isMovingMask = false;
@@ -609,6 +708,7 @@
         state.isPanning = false;
         state.panPointerId = null;
         updateCursor();
+        scheduleSaveView();
       }
       if (state.isMovingMask && e.pointerId === state.maskDragPointerId) {
         state.isMovingMask = false;
@@ -657,6 +757,8 @@
     });
 
     global.addEventListener('resize', resizeViewport);
+    global.addEventListener('pagehide', flushSaveView);
+    global.addEventListener('beforeunload', flushSaveView);
   }
 
   /**
@@ -696,8 +798,7 @@
    * Charge intégralement les pixels depuis la couche de stockage.
    */
   function loadFromStorage(pixelMap) {
-    bufferCtx.fillStyle = Config.DEFAULT_COLOR;
-    bufferCtx.fillRect(0, 0, state.gridWidth, state.gridHeight);
+    bufferCtx.clearRect(0, 0, state.gridWidth, state.gridHeight);
 
     if (pixelMap && typeof pixelMap === 'object') {
       for (const [key, pixel] of Object.entries(pixelMap)) {
@@ -727,8 +828,12 @@
    */
   function setPixel(x, y, color, animate = false, kind = 'place') {
     if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) return;
-    bufferCtx.fillStyle = color;
-    bufferCtx.fillRect(x, y, 1, 1);
+    if (kind === 'erase' || !color) {
+      bufferCtx.clearRect(x, y, 1, 1);
+    } else {
+      bufferCtx.fillStyle = color;
+      bufferCtx.fillRect(x, y, 1, 1);
+    }
 
     if (animate) {
       state.animations = state.animations.filter((a) => a.x !== x || a.y !== y);
@@ -757,13 +862,14 @@
   function panBy(dx, dy) {
     state.offsetX += dx;
     state.offsetY += dy;
+    scheduleSaveView();
     scheduleRender();
   }
 
   /**
    * Centre la toile dans le viewport en adaptant le niveau de zoom initial.
    */
-  function centerView() {
+  function centerView(persist = false) {
     const padding = 120;
     const availW = Math.max(200, state.viewportWidth - padding);
     const availH = Math.max(200, state.viewportHeight - padding - 80);
@@ -774,7 +880,51 @@
     state.offsetX = Math.round((state.viewportWidth - state.gridWidth * state.scale) / 2);
     state.offsetY = Math.round((state.viewportHeight - state.gridHeight * state.scale) / 2) - 24;
     callbacks.onZoomChange(state.scale);
+    if (persist) {
+      scheduleSaveView();
+    }
     scheduleRender();
+  }
+
+  /**
+   * Restaure la dernière position et le zoom sauvegardés dans le navigateur.
+   */
+  function restoreView() {
+    viewReady = true;
+    try {
+      const raw = global.localStorage.getItem(Config.STORAGE_KEYS.VIEW);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (
+        !parsed ||
+        !Number.isFinite(parsed.centerX) ||
+        !Number.isFinite(parsed.centerY) ||
+        !Number.isFinite(parsed.scale)
+      ) {
+        return false;
+      }
+      if (
+        parsed.centerX < -state.gridWidth ||
+        parsed.centerX > state.gridWidth * 2 ||
+        parsed.centerY < -state.gridHeight ||
+        parsed.centerY > state.gridHeight * 2
+      ) {
+        return false;
+      }
+
+      const clampedScale = Math.min(
+        Config.CANVAS.MAX_ZOOM,
+        Math.max(Config.CANVAS.MIN_ZOOM, parsed.scale)
+      );
+      state.scale = clampedScale;
+      state.offsetX = state.viewportWidth / 2 - parsed.centerX * state.scale;
+      state.offsetY = state.viewportHeight / 2 - parsed.centerY * state.scale;
+      callbacks.onZoomChange(state.scale);
+      scheduleRender();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   function setGridVisible(visible) {
@@ -811,10 +961,17 @@
   }
 
   /**
-   * Exporte la toile en PNG 1:1 sans perte.
+   * Exporte la toile en PNG 1:1 sans perte sur le fond nocturne.
    */
   function exportPNG() {
-    return bufferCanvas.toDataURL('image/png');
+    const tmp = global.document.createElement('canvas');
+    tmp.width = state.gridWidth;
+    tmp.height = state.gridHeight;
+    const tctx = tmp.getContext('2d');
+    tctx.fillStyle = Config.DEFAULT_COLOR;
+    tctx.fillRect(0, 0, state.gridWidth, state.gridHeight);
+    tctx.drawImage(bufferCanvas, 0, 0);
+    return tmp.toDataURL('image/png');
   }
 
   PixelWar.Canvas = {
@@ -826,6 +983,7 @@
     zoomBy,
     panBy,
     centerView,
+    restoreView,
     setGridVisible,
     toggleGrid,
     isGridVisible,

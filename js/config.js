@@ -12,7 +12,7 @@
     GRID_WIDTH: 100,
     GRID_HEIGHT: 100,
     MIN_GRID_SIZE: 10,
-    DEFAULT_COLOR: '#2B2936',
+    DEFAULT_COLOR: '#353342',
 
     // Palette de 20 couleurs inspirée des éditeurs pixel art
     PALETTE: Object.freeze([
@@ -34,13 +34,16 @@
     CANVAS: Object.freeze({
       MIN_ZOOM: 0.25,
       MAX_ZOOM: 64,
-      GRID_MIN_ZOOM: 4
+      GRID_MIN_ZOOM: 4,
+      EMPTY_CELL_ALT: '#3F3C4F',
+      CHECKER_CELL_MIN_ZOOM: 12
     }),
 
-    // Clés de persistance locale (masque modèle et couleurs récentes)
+    // Clés de persistance locale (masque modèle, couleurs récentes et caméra)
     STORAGE_KEYS: Object.freeze({
       MASK: 'pixelwar_mask_v1',
-      RECENT_COLORS: 'pixelwar_recent_colors_v1'
+      RECENT_COLORS: 'pixelwar_recent_colors_v1',
+      VIEW: 'pixelwar_view_v1'
     }),
 
     // Configuration publique Supabase (sécurisée par RLS côté Postgres)

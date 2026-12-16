@@ -225,7 +225,7 @@
         <kbd>H</kbd>
       </button>
 
-      <button id="btn-pipette" type="button" class="keycap" title="Pipette (I)" aria-label="Pipette">
+      <button id="btn-pipette" type="button" class="keycap" title="Pipette (I : outil · P : copier sous la souris)" aria-label="Pipette">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
           <path d="m2 22 1-1h3l9-9" />
           <path d="M3 21v-3l9-9" />
@@ -296,6 +296,17 @@
       </button>
     </div>
   </nav>
+
+  <!-- Notification nouvelle mise à jour -->
+  <div id="update-banner" class="hw-panel update-banner hidden" role="status" aria-live="polite">
+    <span class="led led--approved" aria-hidden="true"></span>
+    <div class="update-banner__body">
+      <strong class="update-banner__title">Mise à jour disponible</strong>
+      <span class="update-banner__text">Rechargez la page pour appliquer la nouvelle version.</span>
+    </div>
+    <button id="btn-reload-app" type="button" class="hw-btn hw-btn--sm update-banner__btn">Recharger</button>
+    <button id="btn-dismiss-update" type="button" class="icon-close" aria-label="Fermer">&times;</button>
+  </div>
 
   <!-- Notifications légères -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

@@ -951,6 +951,54 @@ input[type="range"] {
   transform: none;
 }
 
+/* Notification nouvelle mise à jour */
+.update-banner {
+  bottom: 96px;
+  right: 14px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(380px, calc(100vw - 28px));
+  padding: 9px 10px 9px 12px;
+  background: #1a2822;
+  border-color: var(--mint);
+  box-shadow: inset 0 1px 0 rgba(62, 224, 130, 0.18), var(--shadow-hard);
+}
+
+.update-banner__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.update-banner__title {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--mint);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.update-banner__text {
+  font-size: 11px;
+  color: var(--text-main);
+  line-height: 1.3;
+}
+
+.update-banner__btn {
+  background: var(--mint);
+  color: var(--ink);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.update-banner__btn:hover {
+  background: #5bf09a;
+}
+
 /* Toast */
 .toast {
   position: fixed;
@@ -1388,6 +1436,13 @@ input:focus {
     top: 62px;
     max-width: calc(100vw - 28px);
     font-size: 10px;
+  }
+
+  .update-banner {
+    bottom: 136px;
+    left: 14px;
+    right: 14px;
+    max-width: none;
   }
 
   .inline-form {

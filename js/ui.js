@@ -73,6 +73,9 @@
     dom.btnZoomOut = document.getElementById('btn-zoom-out');
     dom.btnZoomIn = document.getElementById('btn-zoom-in');
     dom.btnDownload = document.getElementById('btn-download');
+    dom.updateBanner = document.getElementById('update-banner');
+    dom.btnReloadApp = document.getElementById('btn-reload-app');
+    dom.btnDismissUpdate = document.getElementById('btn-dismiss-update');
     dom.toast = document.getElementById('toast');
 
     // Tiroir Masque
@@ -954,6 +957,24 @@
     );
   }
 
+  function quickPickUnderCursor() {
+    if (lastHover.x === null || lastHover.y === null) {
+      showToast('Survolez un pixel puis appuyez sur P.', 'info');
+      return;
+    }
+    const maskColor = Mask.getPixelAt(lastHover.x, lastHover.y);
+    if (maskColor) {
+      handlePickColor(lastHover.x, lastHover.y, maskColor, true);
+      return;
+    }
+    const pixel = Storage.getPixel(lastHover.x, lastHover.y);
+    if (pixel && pixel.color) {
+      handlePickColor(lastHover.x, lastHover.y, pixel.color, false);
+      return;
+    }
+    showToast('Case vierge — aucun pixel à copier.', 'info');
+  }
+
   function togglePan() {
     const nextTool = Canvas.getTool() === 'pan' ? 'draw' : 'pan';
     Canvas.setTool(nextTool);
@@ -1264,12 +1285,23 @@
     dom.btnEraser.addEventListener('click', toggleEraser);
     dom.btnGrid.addEventListener('click', toggleGridUI);
     dom.btnCenter.addEventListener('click', () => {
-      Canvas.centerView();
+      Canvas.centerView(true);
       showToast('Vue recentrée.', 'info');
     });
     dom.btnZoomIn.addEventListener('click', () => Canvas.zoomBy(1.3));
     dom.btnZoomOut.addEventListener('click', () => Canvas.zoomBy(1 / 1.3));
     dom.btnDownload.addEventListener('click', downloadPNG);
+
+    if (dom.btnReloadApp) {
+      dom.btnReloadApp.addEventListener('click', () => {
+        global.location.reload();
+      });
+    }
+    if (dom.btnDismissUpdate) {
+      dom.btnDismissUpdate.addEventListener('click', () => {
+        dom.updateBanner.classList.add('hidden');
+      });
+    }
 
     bindColorWheelEvents();
     bindMaskEvents();
@@ -1462,9 +1494,10 @@
       const key = (e.key || '').toLowerCase();
       if (key === 'h') { e.preventDefault(); togglePan(); return; }
       if (key === 'i') { e.preventDefault(); togglePipette(); return; }
+      if (key === 'p') { e.preventDefault(); quickPickUnderCursor(); return; }
       if (key === 'e') { e.preventDefault(); toggleEraser(); return; }
       if (key === 'g') { e.preventDefault(); toggleGridUI(); return; }
-      if (key === 'r') { e.preventDefault(); Canvas.centerView(); return; }
+      if (key === 'r') { e.preventDefault(); Canvas.centerView(true); return; }
       if (key === 'c') { e.preventDefault(); toggleColorPicker(); return; }
       if (key === 'l') { e.preventDefault(); toggleLeaderboard(); return; }
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
@@ -1558,11 +1591,70 @@
     const initialSize = Storage.getGridSize();
     syncMaskBounds(initialSize.width, initialSize.height);
     Canvas.setGridSize(initialSize.width, initialSize.height, Storage.getCanvas());
-    Canvas.centerView();
+    if (!Canvas.restoreView()) {
+      Canvas.centerView(false);
+    }
     Mask.init(syncMaskUI);
     updateMaskProgress();
     refreshAuthUI();
     renderLeaderboard();
+    startUpdateChecker();
+  }
+
+  function startUpdateChecker() {
+    if (!global.location || (global.location.protocol !== 'http:' && global.location.protocol !== 'https:')) {
+      return;
+    }
+
+    let loadedVersion = null;
+    let updateDetected = false;
+    let lastCheckAt = 0;
+    let pollTimer = null;
+
+    async function checkForUpdate(force = false) {
+      if (updateDetected) return;
+      const now = Date.now();
+      if (!force && now - lastCheckAt < 10000) return;
+      lastCheckAt = now;
+
+      try {
+        const res = await global.fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const remoteVersion = data && typeof data.version === 'string' ? data.version.trim() : '';
+        if (!remoteVersion) return;
+
+        if (!loadedVersion) {
+          loadedVersion = remoteVersion;
+          return;
+        }
+
+        if (remoteVersion !== loadedVersion) {
+          updateDetected = true;
+          if (pollTimer !== null) {
+            global.clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          if (dom.updateBanner) {
+            dom.updateBanner.classList.remove('hidden');
+          }
+        }
+      } catch (_) {
+        // Ignore les coupures réseau temporaires
+      }
+    }
+
+    checkForUpdate(true);
+    pollTimer = global.setInterval(() => checkForUpdate(false), 60000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkForUpdate(false);
+      }
+    });
+    global.addEventListener('focus', () => {
+      checkForUpdate(false);
+    });
   }
 
   document.addEventListener('DOMContentLoaded', bootstrap);
