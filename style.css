@@ -58,6 +58,7 @@ body {
   display: block;
   width: 100vw;
   height: 100vh;
+  outline: none;
   touch-action: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;

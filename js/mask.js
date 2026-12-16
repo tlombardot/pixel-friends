@@ -101,6 +101,19 @@
     return { width: Config.GRID_WIDTH, height: Config.GRID_HEIGHT };
   }
 
+  /**
+   * Calcule (width, height) en conservant exactement le ratio d'aspect dans les bornes de la toile.
+   */
+  function fitDimensions(rawWidth, ratio, bounds) {
+    let w = clamp(Math.round(rawWidth), 1, bounds.width);
+    let h = Math.max(1, Math.round(w * ratio));
+    if (h > bounds.height) {
+      h = bounds.height;
+      w = Math.max(1, Math.min(bounds.width, Math.round(h / ratio)));
+    }
+    return { width: w, height: h };
+  }
+
   function ensureBufferCanvas() {
     if (!bufferCanvas && global.document) {
       bufferCanvas = global.document.createElement('canvas');
@@ -170,8 +183,10 @@
     }
   }
 
-  function notify() {
-    persist();
+  function notify(skipPersist = false) {
+    if (!skipPersist) {
+      persist();
+    }
     onChangeCallback(getState());
   }
 
@@ -196,26 +211,25 @@
 
     const bounds = getGridBounds();
     const defaultW = clamp(rawW, 8, Math.min(96, bounds.width));
-    const width = customOptions.width ? clamp(Math.round(customOptions.width), 1, bounds.width) : defaultW;
-    const ratio = rawH / rawW;
-    const height = clamp(Math.round(width * ratio), 1, bounds.height);
+    const requestedW = customOptions.width ? Number(customOptions.width) : defaultW;
+    const fitted = fitDimensions(requestedW, rawH / rawW, bounds);
 
-    state.width = width;
-    state.height = height;
+    state.width = fitted.width;
+    state.height = fitted.height;
     state.visible = customOptions.visible !== undefined ? Boolean(customOptions.visible) : true;
     state.mode = customOptions.mode === 'dots' ? 'dots' : 'overlay';
     state.opacity = customOptions.opacity !== undefined ? clamp(Number(customOptions.opacity), 0.1, 1) : 0.55;
     state.x =
       customOptions.x !== undefined
-        ? clamp(Math.round(customOptions.x), -width + 1, bounds.width - 1)
-        : Math.floor((bounds.width - width) / 2);
+        ? clamp(Math.round(customOptions.x), -state.width + 1, bounds.width - 1)
+        : Math.floor((bounds.width - state.width) / 2);
     state.y =
       customOptions.y !== undefined
-        ? clamp(Math.round(customOptions.y), -height + 1, bounds.height - 1)
-        : Math.floor((bounds.height - height) / 2);
+        ? clamp(Math.round(customOptions.y), -state.height + 1, bounds.height - 1)
+        : Math.floor((bounds.height - state.height) / 2);
 
     rebuildBuffer();
-    notify();
+    notify(Boolean(customOptions.skipPersist));
   }
 
   /**
@@ -241,11 +255,11 @@
         applySourceElement(img, saved.sourceWidth || img.width, saved.sourceHeight || img.height, {
           visible: saved.visible,
           mode: saved.mode,
-          quantize: saved.quantize,
           opacity: saved.opacity,
           x: saved.x,
           y: saved.y,
-          width: saved.width
+          width: saved.width,
+          skipPersist: true
         });
       };
       img.src = saved.dataUrl;
@@ -327,12 +341,10 @@
     const bounds = getGridBounds();
 
     if (opts.width !== undefined && !Number.isNaN(Number(opts.width))) {
-      const nextW = clamp(Math.round(Number(opts.width)), 1, bounds.width);
-      const ratio = state.sourceHeight / state.sourceWidth;
-      const nextH = clamp(Math.round(nextW * ratio), 1, bounds.height);
-      if (nextW !== state.width || nextH !== state.height) {
-        state.width = nextW;
-        state.height = nextH;
+      const fitted = fitDimensions(Number(opts.width), state.sourceHeight / state.sourceWidth, bounds);
+      if (fitted.width !== state.width || fitted.height !== state.height) {
+        state.width = fitted.width;
+        state.height = fitted.height;
         needsRebuild = true;
       }
     }

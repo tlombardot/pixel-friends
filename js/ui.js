@@ -434,6 +434,24 @@
     }
   }
 
+  function isTextInput(target) {
+    if (!target) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const type = (target.type || 'text').toLowerCase();
+      return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].includes(type);
+    }
+    return false;
+  }
+
+  function focusCanvas() {
+    if (dom.canvas && typeof dom.canvas.focus === 'function') {
+      dom.canvas.focus({ preventScroll: true });
+    }
+  }
+
   function toggleColorPicker(forceOpen) {
     const willOpen =
       typeof forceOpen === 'boolean'
@@ -445,6 +463,8 @@
     if (willOpen) {
       renderColorWheel();
       renderRecentColors();
+    } else {
+      focusCanvas();
     }
   }
 
@@ -636,6 +656,7 @@
       dom.btnResetCanvas.textContent = 'Réinitialiser la toile';
       dom.btnResetCanvas.classList.remove('btn--confirming');
     }
+    focusCanvas();
   }
 
   async function renderAdminPanel() {
@@ -908,10 +929,17 @@
     }
   }
 
-  function toggleMaskPanel() {
-    dom.maskPanel.classList.toggle('hidden');
-    if (dom.maskPanel.classList.contains('hidden') && Canvas.getTool() === 'move-mask') {
+  function toggleMaskPanel(forceOpen) {
+    const willOpen =
+      typeof forceOpen === 'boolean'
+        ? forceOpen
+        : dom.maskPanel.classList.contains('hidden');
+    dom.maskPanel.classList.toggle('hidden', !willOpen);
+    if (!willOpen && Canvas.getTool() === 'move-mask') {
       Canvas.setTool('draw');
+    }
+    if (!willOpen) {
+      focusCanvas();
     }
     syncToolButtons();
   }
@@ -993,6 +1021,35 @@
         dom.colorHexInput.value = selectedColor;
       }
     });
+
+    dom.colorHexInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        dom.colorHexInput.blur();
+        focusCanvas();
+      }
+    });
+  }
+
+  function bindLiveNumberInput(inputEl, onValue) {
+    const apply = (strict) => {
+      const raw = inputEl.value.trim();
+      if (raw === '' || raw === '-') return;
+      const num = Number(raw);
+      if (Number.isFinite(num) && (strict || Number.isInteger(num))) {
+        onValue(num);
+      }
+    };
+    inputEl.addEventListener('input', () => apply(false));
+    inputEl.addEventListener('change', () => apply(true));
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        apply(true);
+        inputEl.blur();
+        focusCanvas();
+      }
+    });
   }
 
   function bindMaskEvents() {
@@ -1001,12 +1058,15 @@
       dom.maskPanel.classList.add('hidden');
       if (Canvas.getTool() === 'move-mask') Canvas.setTool('draw');
       syncToolButtons();
+      focusCanvas();
     });
 
     dom.maskFileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       handleMaskFile(file);
       dom.maskFileInput.value = '';
+      dom.maskFileInput.blur();
+      focusCanvas();
     });
 
     dom.maskDropzone.addEventListener('dragover', (e) => {
@@ -1047,9 +1107,11 @@
       Mask.setOptions({ opacity: Number(dom.maskOpacity.value) / 100 });
     });
 
-    dom.maskX.addEventListener('change', () => Mask.setOptions({ x: Number(dom.maskX.value) }));
-    dom.maskY.addEventListener('change', () => Mask.setOptions({ y: Number(dom.maskY.value) }));
-    dom.maskWidth.addEventListener('change', () => Mask.setOptions({ width: Number(dom.maskWidth.value) }));
+    bindLiveNumberInput(dom.maskX, (v) => Mask.setOptions({ x: v }));
+    bindLiveNumberInput(dom.maskY, (v) => Mask.setOptions({ y: v }));
+    bindLiveNumberInput(dom.maskWidth, (v) => {
+      if (v >= 1) Mask.setOptions({ width: v });
+    });
 
     dom.btnMaskMove.addEventListener('click', () => {
       const next = Canvas.getTool() === 'move-mask' ? 'draw' : 'move-mask';
@@ -1141,6 +1203,8 @@
     dom.btnLeaderboard.setAttribute('aria-expanded', String(willOpen));
     if (willOpen) {
       renderLeaderboard();
+    } else {
+      focusCanvas();
     }
   }
 
@@ -1316,19 +1380,26 @@
     });
 
     global.addEventListener('keydown', (e) => {
-      const tag = e.target && e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.key === 'Escape') {
+        e.preventDefault();
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
         closeAllModals();
         toggleColorPicker(false);
         toggleLeaderboard(false);
+        toggleMaskPanel(false);
         if (Canvas.getTool() !== 'draw') {
           Canvas.setTool('draw');
           syncToolButtons();
         }
+        focusCanvas();
         return;
       }
+
+      if (isTextInput(e.target)) return;
 
       if (!dom.accountModal.classList.contains('hidden') || !dom.adminModal.classList.contains('hidden')) {
         return;
@@ -1340,17 +1411,26 @@
       if (e.key === 'ArrowLeft') { e.preventDefault(); Canvas.panBy(step, 0); return; }
       if (e.key === 'ArrowRight') { e.preventDefault(); Canvas.panBy(-step, 0); return; }
 
-      const key = e.key.toLowerCase();
-      if (key === 'h') togglePan();
-      if (key === 'i') togglePipette();
-      if (key === 'e') toggleEraser();
-      if (key === 'g') toggleGridUI();
-      if (key === 'r') Canvas.centerView();
-      if (key === 'c') toggleColorPicker();
-      if (key === 'l') toggleLeaderboard();
-      if (e.key === '+' || e.key === '=') Canvas.zoomBy(1.3);
-      if (e.key === '-') Canvas.zoomBy(1 / 1.3);
+      const key = (e.key || '').toLowerCase();
+      if (key === 'h') { e.preventDefault(); togglePan(); return; }
+      if (key === 'i') { e.preventDefault(); togglePipette(); return; }
+      if (key === 'e') { e.preventDefault(); toggleEraser(); return; }
+      if (key === 'g') { e.preventDefault(); toggleGridUI(); return; }
+      if (key === 'r') { e.preventDefault(); Canvas.centerView(); return; }
+      if (key === 'c') { e.preventDefault(); toggleColorPicker(); return; }
+      if (key === 'l') { e.preventDefault(); toggleLeaderboard(); return; }
+      if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+        e.preventDefault();
+        Canvas.zoomBy(1.3);
+        return;
+      }
+      if (e.key === '-' || e.code === 'NumpadSubtract') {
+        e.preventDefault();
+        Canvas.zoomBy(1 / 1.3);
+        return;
+      }
       if (key === 'm') {
+        e.preventDefault();
         if (e.shiftKey && Mask.getState().active) {
           Mask.setOptions({ visible: !Mask.getState().visible });
         } else {
@@ -1365,8 +1445,6 @@
     cacheDom();
     renderPalette();
     selectColor(selectedColor);
-
-    Mask.init(syncMaskUI);
 
     Canvas.init(dom.canvas, {
       onPlacePixel: handlePlacePixel,
@@ -1430,6 +1508,7 @@
     syncMaskBounds(initialSize.width, initialSize.height);
     Canvas.setGridSize(initialSize.width, initialSize.height, Storage.getCanvas());
     Canvas.centerView();
+    Mask.init(syncMaskUI);
     refreshAuthUI();
     renderLeaderboard();
   }

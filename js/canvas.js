@@ -57,10 +57,16 @@
     onZoomChange: () => {}
   };
 
-  function isEditableTarget(target) {
+  function isTextInput(target) {
     if (!target) return false;
+    if (target.isContentEditable) return true;
     const tag = target.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (tag === 'INPUT') {
+      const type = (target.type || 'text').toLowerCase();
+      return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'].includes(type);
+    }
+    return false;
   }
 
   function scheduleRender() {
@@ -436,6 +442,15 @@
     );
 
     canvasEl.addEventListener('pointerdown', (e) => {
+      if (global.document.activeElement && global.document.activeElement !== canvasEl) {
+        if (typeof global.document.activeElement.blur === 'function') {
+          global.document.activeElement.blur();
+        }
+      }
+      if (typeof canvasEl.focus === 'function') {
+        canvasEl.focus({ preventScroll: true });
+      }
+
       state.activePointers.add(e.pointerId);
       if (state.activePointers.size > 1 && state.pendingClick) {
         state.pendingClick.canceled = true;
@@ -602,7 +617,7 @@
     });
 
     global.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && !isEditableTarget(e.target)) {
+      if (e.code === 'Space' && !isTextInput(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (!state.spacePressed) {
           state.spacePressed = true;
@@ -613,6 +628,9 @@
 
     global.addEventListener('keyup', (e) => {
       if (e.code === 'Space') {
+        if (!isTextInput(e.target)) {
+          e.preventDefault();
+        }
         state.spacePressed = false;
         updateCursor();
       }
