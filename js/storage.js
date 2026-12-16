@@ -14,6 +14,7 @@
   let client = null;
   let realtimeChannel = null;
   let canvasCache = {};
+  let leaderboardCache = [];
   let currentUser = null;
   const cellWriteSeq = new Map();
   let gridSize = {
@@ -27,7 +28,8 @@
     onUserChange: () => {},
     onRealtimeStatus: () => {},
     onPixelError: () => {},
-    onGridResize: () => {}
+    onGridResize: () => {},
+    onLeaderboardChange: () => {}
   };
 
   function normalizeUsername(username) {
@@ -113,6 +115,32 @@
     return gridSize;
   }
 
+  function sortLeaderboard(list) {
+    return list.sort((a, b) => {
+      if (b.pixels_placed !== a.pixels_placed) {
+        return b.pixels_placed - a.pixels_placed;
+      }
+      return a.username.localeCompare(b.username, 'fr', { sensitivity: 'base' });
+    });
+  }
+
+  async function loadLeaderboard() {
+    const sb = getClient();
+    if (!sb) return leaderboardCache;
+
+    const { data, error } = await sb
+      .from('player_stats')
+      .select('user_id, username, pixels_placed')
+      .order('pixels_placed', { ascending: false })
+      .order('username', { ascending: true })
+      .limit(50);
+
+    if (!error && Array.isArray(data)) {
+      leaderboardCache = sortLeaderboard(data.slice());
+    }
+    return leaderboardCache;
+  }
+
   function subscribeRealtime() {
     const sb = getClient();
     if (!sb) return;
@@ -185,6 +213,33 @@
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'player_stats' },
+        (payload) => {
+          if (payload.eventType === 'DELETE' && payload.old) {
+            leaderboardCache = leaderboardCache.filter((r) => r.user_id !== payload.old.user_id);
+            callbacks.onLeaderboardChange(getLeaderboard());
+            return;
+          }
+
+          const row = payload.new;
+          if (!row) return;
+          const idx = leaderboardCache.findIndex((r) => r.user_id === row.user_id);
+          const entry = {
+            user_id: row.user_id,
+            username: row.username,
+            pixels_placed: row.pixels_placed
+          };
+          if (idx >= 0) {
+            leaderboardCache[idx] = entry;
+          } else {
+            leaderboardCache.push(entry);
+          }
+          sortLeaderboard(leaderboardCache);
+          callbacks.onLeaderboardChange(getLeaderboard());
+        }
+      )
       .subscribe((status) => {
         callbacks.onRealtimeStatus(status === 'SUBSCRIBED');
       });
@@ -234,8 +289,12 @@
       }
     });
 
-    await Promise.all([loadCanvasSettings(), loadAllPixels()]);
+    await Promise.all([loadCanvasSettings(), loadAllPixels(), loadLeaderboard()]);
     subscribeRealtime();
+  }
+
+  function getLeaderboard() {
+    return leaderboardCache.slice();
   }
 
   function getGridSize() {
@@ -518,6 +577,7 @@
     getGridSize,
     setGridSize,
     expandGridSize: setGridSize,
+    getLeaderboard,
     getCanvas,
     getPixel,
     savePixel,

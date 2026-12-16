@@ -38,6 +38,11 @@
     dom.hoverMaskHex = document.getElementById('hover-mask-hex');
 
     dom.pendingBanner = document.getElementById('pending-banner');
+    dom.btnLeaderboard = document.getElementById('btn-leaderboard');
+    dom.leaderboardPanel = document.getElementById('leaderboard-panel');
+    dom.btnCloseLeaderboard = document.getElementById('btn-close-leaderboard');
+    dom.leaderboardSummary = document.getElementById('leaderboard-summary');
+    dom.leaderboardList = document.getElementById('leaderboard-list');
     dom.btnAdmin = document.getElementById('btn-admin');
     dom.adminBadge = document.getElementById('admin-pending-badge');
     dom.btnAccount = document.getElementById('btn-account');
@@ -585,6 +590,7 @@
     } else {
       dom.adminBadge.classList.add('hidden');
     }
+    renderLeaderboard();
 
     if (!user) {
       dom.accountAuthView.classList.remove('hidden');
@@ -1065,7 +1071,82 @@
     });
   }
 
+  function renderLeaderboard() {
+    if (!dom.leaderboardList || !dom.leaderboardSummary) return;
+    const rows = Storage.getLeaderboard();
+    const currentUser = Storage.getCurrentUser();
+    const totalPixels = rows.reduce((sum, r) => sum + (r.pixels_placed || 0), 0);
+    const maxPixels = rows.length > 0 ? Math.max(1, rows[0].pixels_placed) : 1;
+
+    dom.leaderboardSummary.textContent = `${totalPixels.toLocaleString('fr-FR')} pixel${totalPixels > 1 ? 's' : ''} posé${totalPixels > 1 ? 's' : ''} · ${rows.length} joueur${rows.length > 1 ? 's' : ''}`;
+    dom.leaderboardList.innerHTML = '';
+
+    if (rows.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'muted-text';
+      empty.textContent = 'Aucun pixel posé pour le moment.';
+      dom.leaderboardList.appendChild(empty);
+      return;
+    }
+
+    rows.forEach((entry, index) => {
+      const rank = index + 1;
+      const isMe = currentUser && currentUser.id === entry.user_id;
+
+      const row = document.createElement('div');
+      row.className = isMe ? 'leaderboard-row leaderboard-row--me' : 'leaderboard-row';
+
+      const top = document.createElement('div');
+      top.className = 'leaderboard-row__top';
+
+      const player = document.createElement('div');
+      player.className = 'leaderboard-row__player';
+
+      const badge = document.createElement('span');
+      badge.className = rank <= 3 ? `rank-badge rank-badge--${rank}` : 'rank-badge';
+      badge.textContent = `#${rank}`;
+
+      const name = document.createElement('span');
+      name.className = 'leaderboard-row__name';
+      name.textContent = entry.username;
+
+      player.append(badge, name);
+
+      const score = document.createElement('span');
+      score.className = 'leaderboard-row__score';
+      score.textContent = `${entry.pixels_placed.toLocaleString('fr-FR')} px`;
+
+      top.append(player, score);
+
+      const track = document.createElement('div');
+      track.className = 'leaderboard-bar-track';
+
+      const bar = document.createElement('div');
+      bar.className = 'leaderboard-bar';
+      bar.style.width = `${Math.max(4, Math.round((entry.pixels_placed / maxPixels) * 100))}%`;
+
+      track.appendChild(bar);
+      row.append(top, track);
+      dom.leaderboardList.appendChild(row);
+    });
+  }
+
+  function toggleLeaderboard(forceOpen) {
+    const willOpen =
+      typeof forceOpen === 'boolean'
+        ? forceOpen
+        : dom.leaderboardPanel.classList.contains('hidden');
+    dom.leaderboardPanel.classList.toggle('hidden', !willOpen);
+    dom.btnLeaderboard.classList.toggle('hw-btn--active', willOpen);
+    dom.btnLeaderboard.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) {
+      renderLeaderboard();
+    }
+  }
+
   function bindEvents() {
+    dom.btnLeaderboard.addEventListener('click', () => toggleLeaderboard());
+    dom.btnCloseLeaderboard.addEventListener('click', () => toggleLeaderboard(false));
     dom.btnPan.addEventListener('click', togglePan);
     dom.btnPipette.addEventListener('click', togglePipette);
     dom.btnEraser.addEventListener('click', toggleEraser);
@@ -1241,6 +1322,7 @@
       if (e.key === 'Escape') {
         closeAllModals();
         toggleColorPicker(false);
+        toggleLeaderboard(false);
         if (Canvas.getTool() !== 'draw') {
           Canvas.setTool('draw');
           syncToolButtons();
@@ -1265,6 +1347,7 @@
       if (key === 'g') toggleGridUI();
       if (key === 'r') Canvas.centerView();
       if (key === 'c') toggleColorPicker();
+      if (key === 'l') toggleLeaderboard();
       if (e.key === '+' || e.key === '=') Canvas.zoomBy(1.3);
       if (e.key === '-') Canvas.zoomBy(1 / 1.3);
       if (key === 'm') {
@@ -1338,6 +1421,7 @@
           renderAdminPanel();
         }
       },
+      onLeaderboardChange: renderLeaderboard,
       onRealtimeStatus: updateRealtimeStatus,
       onPixelError: (msg) => showToast(msg, 'warning')
     });
@@ -1347,6 +1431,7 @@
     Canvas.setGridSize(initialSize.width, initialSize.height, Storage.getCanvas());
     Canvas.centerView();
     refreshAuthUI();
+    renderLeaderboard();
   }
 
   document.addEventListener('DOMContentLoaded', bootstrap);
