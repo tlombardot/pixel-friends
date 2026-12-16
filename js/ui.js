@@ -1,6 +1,6 @@
 /**
- * Gestion de l'interface utilisateur, du tiroir Masque, des modales Compte & Admin
- * et des raccourcis clavier.
+ * Gestion de l'interface utilisateur, de la roue des couleurs complète,
+ * du tiroir Masque, des modales Compte & Admin et des raccourcis clavier.
  */
 (function (global) {
   'use strict';
@@ -13,6 +13,9 @@
   const Canvas = PixelWar.Canvas;
 
   let selectedColor = Config.PALETTE[6]; // Orange-rouge vif par défaut
+  let hsvState = { h: 16, s: 1, v: 1 };
+  let recentColors = [];
+  let isDraggingWheel = false;
   let lastHover = { x: null, y: null };
   const recentLocalActions = new Map();
   let lastActionAt = 0;
@@ -41,10 +44,21 @@
     dom.accountStatusDot = document.getElementById('account-status-dot');
     dom.accountBtnLabel = document.getElementById('account-btn-label');
 
-    // Dock du bas
+    // Dock du bas & Roue des couleurs
+    dom.btnColorWheel = document.getElementById('btn-color-wheel');
     dom.activeColorPreview = document.getElementById('active-color-preview');
     dom.activeColorHex = document.getElementById('active-color-hex');
+    dom.colorPickerPanel = document.getElementById('color-picker-panel');
+    dom.btnCloseColorPicker = document.getElementById('btn-close-color-picker');
+    dom.colorWheelCanvas = document.getElementById('color-wheel-canvas');
+    dom.colorValueSlider = document.getElementById('color-value-slider');
+    dom.colorValueLabel = document.getElementById('color-value-label');
+    dom.colorPickerPreview = document.getElementById('color-picker-preview');
+    dom.colorHexInput = document.getElementById('color-hex-input');
+    dom.recentColors = document.getElementById('recent-colors');
+
     dom.palette = document.getElementById('palette');
+    dom.btnPan = document.getElementById('btn-pan');
     dom.btnPipette = document.getElementById('btn-pipette');
     dom.btnEraser = document.getElementById('btn-eraser');
     dom.btnMask = document.getElementById('btn-mask');
@@ -64,7 +78,6 @@
     dom.btnMaskVisible = document.getElementById('btn-mask-visible');
     dom.btnMaskModeOverlay = document.getElementById('btn-mask-mode-overlay');
     dom.btnMaskModeDots = document.getElementById('btn-mask-mode-dots');
-    dom.maskQuantize = document.getElementById('mask-quantize');
     dom.maskOpacity = document.getElementById('mask-opacity');
     dom.maskOpacityVal = document.getElementById('mask-opacity-val');
     dom.maskX = document.getElementById('mask-x');
@@ -104,8 +117,72 @@
     dom.resizeForm = document.getElementById('admin-resize-form');
     dom.adminGridSize = document.getElementById('admin-grid-size');
     dom.resizeFeedback = document.getElementById('resize-feedback');
-    dom.expandButtons = Array.from(document.querySelectorAll('[data-expand-delta]'));
+    dom.resizeButtons = Array.from(document.querySelectorAll('[data-resize-delta]'));
     dom.btnResetCanvas = document.getElementById('btn-reset-canvas');
+  }
+
+  // --- Conversion couleurs HSV <-> RGB <-> Hex ---
+  function hexToRgb(hex) {
+    const clean = hex.replace('#', '');
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const toHex = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0').toUpperCase();
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  function hsvToRgb(h, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let rp = 0;
+    let gp = 0;
+    let bp = 0;
+
+    if (h < 60) {
+      rp = c; gp = x;
+    } else if (h < 120) {
+      rp = x; gp = c;
+    } else if (h < 180) {
+      gp = c; bp = x;
+    } else if (h < 240) {
+      gp = x; bp = c;
+    } else if (h < 300) {
+      rp = x; bp = c;
+    } else {
+      rp = c; bp = x;
+    }
+
+    return {
+      r: Math.round((rp + m) * 255),
+      g: Math.round((gp + m) * 255),
+      b: Math.round((bp + m) * 255)
+    };
+  }
+
+  function rgbToHsv(r, g, b) {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const d = max - min;
+
+    let h = 0;
+    if (d !== 0) {
+      if (max === rn) h = 60 * (((gn - bn) / d) % 6);
+      else if (max === gn) h = 60 * ((bn - rn) / d + 2);
+      else h = 60 * ((rn - gn) / d + 4);
+    }
+    if (h < 0) h += 360;
+
+    const s = max === 0 ? 0 : d / max;
+    return { h, s, v: max };
   }
 
   function showToast(message, type = 'info') {
@@ -150,6 +227,132 @@
     }, 3500);
   }
 
+  function loadRecentColors() {
+    try {
+      const raw = global.localStorage.getItem(Config.STORAGE_KEYS.RECENT_COLORS);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        recentColors = parsed.filter((c) => /^#[0-9A-Fa-f]{6}$/.test(c)).slice(0, 10);
+      }
+    } catch (_) {
+      recentColors = [];
+    }
+  }
+
+  function pushRecentColor(hex) {
+    const upper = hex.toUpperCase();
+    recentColors = [upper, ...recentColors.filter((c) => c !== upper)].slice(0, 10);
+    try {
+      global.localStorage.setItem(Config.STORAGE_KEYS.RECENT_COLORS, JSON.stringify(recentColors));
+    } catch (_) {
+      // Ignore les restrictions éventuelles de stockage local
+    }
+    renderRecentColors();
+  }
+
+  function renderRecentColors() {
+    if (!dom.recentColors) return;
+    dom.recentColors.innerHTML = '';
+    if (recentColors.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'muted-text';
+      empty.style.gridColumn = '1 / -1';
+      empty.textContent = 'Aucune couleur personnalisée';
+      dom.recentColors.appendChild(empty);
+      return;
+    }
+    for (const hex of recentColors) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'recent-swatch';
+      btn.style.backgroundColor = hex;
+      btn.title = hex;
+      btn.setAttribute('aria-label', `Couleur récente ${hex}`);
+      btn.addEventListener('click', () => selectColor(hex));
+      dom.recentColors.appendChild(btn);
+    }
+  }
+
+  function renderColorWheel() {
+    const canvas = dom.colorWheelCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const cx = w / 2;
+    const cy = h / 2;
+    const radius = Math.min(cx, cy) - 4;
+    const imgData = ctx.createImageData(w, h);
+    const data = imgData.data;
+
+    for (let py = 0; py < h; py++) {
+      for (let px = 0; px < w; px++) {
+        const dx = px - cx;
+        const dy = py - cy;
+        const dist = Math.hypot(dx, dy);
+        const idx = (py * w + px) * 4;
+
+        if (dist > radius) {
+          data[idx + 3] = 0;
+          continue;
+        }
+
+        let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+        if (angle < 0) angle += 360;
+        const sat = Math.min(1, dist / radius);
+        const rgb = hsvToRgb(angle, sat, hsvState.v);
+        data[idx] = rgb.r;
+        data[idx + 1] = rgb.g;
+        data[idx + 2] = rgb.b;
+        data[idx + 3] = 255;
+      }
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+
+    // Bordure nette autour de la roue
+    ctx.strokeStyle = '#0a090d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Réticule de sélection
+    const rad = (hsvState.h * Math.PI) / 180;
+    const rx = cx + Math.cos(rad) * hsvState.s * radius;
+    const ry = cy + Math.sin(rad) * hsvState.s * radius;
+
+    ctx.strokeStyle = '#0a090d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function pickWheelFromPointer(clientX, clientY) {
+    const rect = dom.colorWheelCanvas.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const radius = Math.min(cx, cy) - 4;
+    const dx = clientX - rect.left - cx;
+    const dy = clientY - rect.top - cy;
+
+    let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (angle < 0) angle += 360;
+    const sat = Math.min(1, Math.hypot(dx, dy) / radius);
+
+    hsvState.h = angle;
+    hsvState.s = sat;
+    const rgb = hsvToRgb(hsvState.h, hsvState.s, hsvState.v);
+    applyColorSelection(rgbToHex(rgb.r, rgb.g, rgb.b), false);
+  }
+
   function renderPalette() {
     dom.palette.innerHTML = '';
     for (const color of Config.PALETTE) {
@@ -170,6 +373,8 @@
 
   function syncToolButtons() {
     const tool = Canvas.getTool();
+    dom.btnPan.classList.toggle('keycap--active', tool === 'pan');
+    dom.btnPan.setAttribute('aria-pressed', String(tool === 'pan'));
     dom.btnPipette.classList.toggle('keycap--active', tool === 'pipette');
     dom.btnEraser.classList.toggle('keycap--eraser-active', tool === 'eraser');
     dom.btnEraser.setAttribute('aria-pressed', String(tool === 'eraser'));
@@ -177,22 +382,65 @@
     dom.btnMask.classList.toggle('keycap--active', !dom.maskPanel.classList.contains('hidden'));
   }
 
-  function selectColor(color) {
+  function applyColorSelection(color, updateHsvFromHex = true) {
     selectedColor = color.toUpperCase();
     Canvas.setSelectedColor(selectedColor);
 
-    if (Canvas.getTool() === 'pipette' || Canvas.getTool() === 'move-mask' || Canvas.getTool() === 'eraser') {
+    if (
+      Canvas.getTool() === 'pipette' ||
+      Canvas.getTool() === 'move-mask' ||
+      Canvas.getTool() === 'eraser' ||
+      Canvas.getTool() === 'pan'
+    ) {
       Canvas.setTool('draw');
       syncToolButtons();
     }
 
+    if (updateHsvFromHex) {
+      const rgb = hexToRgb(selectedColor);
+      hsvState = rgbToHsv(rgb.r, rgb.g, rgb.b);
+    }
+
     dom.activeColorPreview.style.backgroundColor = selectedColor;
     dom.activeColorHex.textContent = selectedColor;
+    dom.colorPickerPreview.style.backgroundColor = selectedColor;
+    if (document.activeElement !== dom.colorHexInput) {
+      dom.colorHexInput.value = selectedColor;
+    }
+
+    const vPct = Math.round(hsvState.v * 100);
+    dom.colorValueSlider.value = String(vPct);
+    dom.colorValueLabel.textContent = `${vPct}%`;
 
     const swatches = dom.palette.querySelectorAll('.swatch');
     swatches.forEach((sw) => {
       sw.classList.toggle('swatch--active', sw.dataset.color.toUpperCase() === selectedColor);
     });
+
+    if (!dom.colorPickerPanel.classList.contains('hidden')) {
+      renderColorWheel();
+    }
+  }
+
+  function selectColor(color, saveRecent = false) {
+    applyColorSelection(color, true);
+    if (saveRecent) {
+      pushRecentColor(color);
+    }
+  }
+
+  function toggleColorPicker(forceOpen) {
+    const willOpen =
+      typeof forceOpen === 'boolean'
+        ? forceOpen
+        : dom.colorPickerPanel.classList.contains('hidden');
+    dom.colorPickerPanel.classList.toggle('hidden', !willOpen);
+    dom.btnColorWheel.classList.toggle('active-cartridge--open', willOpen);
+    dom.btnColorWheel.setAttribute('aria-expanded', String(willOpen));
+    if (willOpen) {
+      renderColorWheel();
+      renderRecentColors();
+    }
   }
 
   function updateHoverTooltip(x, y) {
@@ -267,7 +515,6 @@
 
     dom.btnMaskModeOverlay.classList.toggle('seg-btn--active', maskState.mode === 'overlay');
     dom.btnMaskModeDots.classList.toggle('seg-btn--active', maskState.mode === 'dots');
-    dom.maskQuantize.checked = maskState.quantize;
 
     const pct = Math.round(maskState.opacity * 100);
     dom.maskOpacity.value = String(pct);
@@ -295,21 +542,21 @@
     if (!dom.adminCanvasSizeInfo) return;
     const size = Storage.getGridSize();
     const totalPixels = (size.width * size.height).toLocaleString('fr-FR');
-    const max = Config.MAX_GRID_SIZE;
-    const atMax = size.width >= max;
+    const min = Config.MIN_GRID_SIZE;
 
-    dom.adminCanvasSizeInfo.textContent = `Actuelle : ${size.width} × ${size.height} (${totalPixels} px) · Max : ${max} × ${max}`;
-    dom.adminGridSize.min = String(Math.min(max, size.width + 1));
-    dom.adminGridSize.max = String(max);
-    dom.adminGridSize.disabled = atMax;
+    dom.adminCanvasSizeInfo.textContent = `Actuelle : ${size.width} × ${size.height} (${totalPixels} px) · Libre (min ${min})`;
+    dom.adminGridSize.min = String(min);
+    dom.adminGridSize.removeAttribute('max');
+    dom.adminGridSize.disabled = false;
     const resizeSubmit = dom.resizeForm.querySelector('button[type="submit"]');
-    if (resizeSubmit) resizeSubmit.disabled = atMax;
+    if (resizeSubmit) resizeSubmit.disabled = false;
 
-    for (const btn of dom.expandButtons) {
-      const delta = Number(btn.dataset.expandDelta);
-      const next = Math.min(max, size.width + delta);
-      btn.textContent = `+${delta} (${next}×${next})`;
-      btn.disabled = atMax || next <= size.width;
+    for (const btn of dom.resizeButtons) {
+      const delta = Number(btn.dataset.resizeDelta);
+      const next = Math.max(min, size.width + delta);
+      const prefix = delta > 0 ? `+${delta}` : `${delta}`;
+      btn.textContent = `${prefix} (${next}×${next})`;
+      btn.disabled = next === size.width;
     }
   }
 
@@ -371,6 +618,7 @@
 
   function openModal(modal) {
     closeAllModals();
+    toggleColorPicker(false);
     modal.classList.remove('hidden');
   }
 
@@ -533,12 +781,12 @@
     }
   }
 
-  async function handleExpandCanvas(targetSize) {
+  async function handleResizeCanvas(targetSize) {
     const currentUser = Storage.getCurrentUser();
     if (!currentUser || currentUser.role !== 'admin') return;
 
     dom.resizeFeedback.textContent = '';
-    const res = await Storage.expandGridSize(targetSize);
+    const res = await Storage.setGridSize(targetSize);
     if (!res.ok) {
       dom.resizeFeedback.className = 'form-feedback form-feedback--error';
       dom.resizeFeedback.textContent = res.error;
@@ -550,8 +798,8 @@
     renderAdminSizeInfo();
     dom.adminGridSize.value = '';
     dom.resizeFeedback.className = 'form-feedback form-feedback--success';
-    dom.resizeFeedback.textContent = `Toile agrandie en ${res.size.width} × ${res.size.height}.`;
-    showToast(`Toile agrandie en ${res.size.width}×${res.size.height} !`, 'success');
+    dom.resizeFeedback.textContent = `Toile redimensionnée en ${res.size.width} × ${res.size.height}.`;
+    showToast(`Toile redimensionnée en ${res.size.width}×${res.size.height} !`, 'success');
   }
 
   function recordLocalAction(key, colorOrNull) {
@@ -622,9 +870,21 @@
     return true;
   }
 
-  function handlePickColor(_x, _y, color) {
-    selectColor(color);
-    showToast(`Couleur copiée : ${color}`, 'info');
+  function handlePickColor(_x, _y, color, fromMask) {
+    selectColor(color, true);
+    showToast(
+      fromMask ? `Couleur du masque copiée : ${color}` : `Couleur copiée : ${color}`,
+      'info'
+    );
+  }
+
+  function togglePan() {
+    const nextTool = Canvas.getTool() === 'pan' ? 'draw' : 'pan';
+    Canvas.setTool(nextTool);
+    syncToolButtons();
+    if (nextTool === 'pan') {
+      showToast('Mode Main actif (glissez pour explorer, flèches pour bouger).', 'info');
+    }
   }
 
   function togglePipette() {
@@ -668,11 +928,65 @@
     if (!file) return;
     Mask.loadImageFile(file)
       .then(() => {
-        showToast('Masque chargé sur la toile.', 'success');
+        showToast('Masque chargé en couleurs d\'origine.', 'success');
       })
       .catch((err) => {
         showToast(err.message || 'Erreur lors du chargement du masque.', 'warning');
       });
+  }
+
+  function bindColorWheelEvents() {
+    dom.btnColorWheel.addEventListener('click', () => toggleColorPicker());
+    dom.btnCloseColorPicker.addEventListener('click', () => toggleColorPicker(false));
+
+    dom.colorWheelCanvas.addEventListener('pointerdown', (e) => {
+      isDraggingWheel = true;
+      dom.colorWheelCanvas.setPointerCapture(e.pointerId);
+      pickWheelFromPointer(e.clientX, e.clientY);
+    });
+
+    dom.colorWheelCanvas.addEventListener('pointermove', (e) => {
+      if (!isDraggingWheel) return;
+      pickWheelFromPointer(e.clientX, e.clientY);
+    });
+
+    dom.colorWheelCanvas.addEventListener('pointerup', () => {
+      if (!isDraggingWheel) return;
+      isDraggingWheel = false;
+      pushRecentColor(selectedColor);
+    });
+
+    dom.colorWheelCanvas.addEventListener('pointercancel', () => {
+      isDraggingWheel = false;
+    });
+
+    dom.colorValueSlider.addEventListener('input', () => {
+      hsvState.v = Number(dom.colorValueSlider.value) / 100;
+      const rgb = hsvToRgb(hsvState.h, hsvState.s, hsvState.v);
+      applyColorSelection(rgbToHex(rgb.r, rgb.g, rgb.b), false);
+    });
+
+    dom.colorValueSlider.addEventListener('change', () => {
+      pushRecentColor(selectedColor);
+    });
+
+    dom.colorHexInput.addEventListener('input', () => {
+      const val = dom.colorHexInput.value.trim();
+      const normalized = val.startsWith('#') ? val : `#${val}`;
+      if (/^#[0-9A-Fa-f]{6}$/.test(normalized)) {
+        applyColorSelection(normalized, true);
+      }
+    });
+
+    dom.colorHexInput.addEventListener('change', () => {
+      const val = dom.colorHexInput.value.trim();
+      const normalized = val.startsWith('#') ? val : `#${val}`;
+      if (/^#[0-9A-Fa-f]{6}$/.test(normalized)) {
+        selectColor(normalized, true);
+      } else {
+        dom.colorHexInput.value = selectedColor;
+      }
+    });
   }
 
   function bindMaskEvents() {
@@ -723,10 +1037,6 @@
       showToast('Mode Points actif (zoomez ≥ 6× pour voir les repères).', 'info');
     });
 
-    dom.maskQuantize.addEventListener('change', () => {
-      Mask.setOptions({ quantize: dom.maskQuantize.checked });
-    });
-
     dom.maskOpacity.addEventListener('input', () => {
       Mask.setOptions({ opacity: Number(dom.maskOpacity.value) / 100 });
     });
@@ -756,6 +1066,7 @@
   }
 
   function bindEvents() {
+    dom.btnPan.addEventListener('click', togglePan);
     dom.btnPipette.addEventListener('click', togglePipette);
     dom.btnEraser.addEventListener('click', toggleEraser);
     dom.btnGrid.addEventListener('click', toggleGridUI);
@@ -767,7 +1078,15 @@
     dom.btnZoomOut.addEventListener('click', () => Canvas.zoomBy(1 / 1.3));
     dom.btnDownload.addEventListener('click', downloadPNG);
 
+    bindColorWheelEvents();
     bindMaskEvents();
+
+    // Ferme la roue des couleurs en cliquant sur la toile
+    dom.canvas.addEventListener('pointerdown', () => {
+      if (!dom.colorPickerPanel.classList.contains('hidden')) {
+        toggleColorPicker(false);
+      }
+    });
 
     dom.btnAccount.addEventListener('click', () => {
       refreshAuthUI();
@@ -874,13 +1193,13 @@
       await renderAdminPanel();
     });
 
-    for (const btn of dom.expandButtons) {
+    for (const btn of dom.resizeButtons) {
       btn.addEventListener('click', async () => {
         const size = Storage.getGridSize();
-        const delta = Number(btn.dataset.expandDelta);
-        const target = Math.min(Config.MAX_GRID_SIZE, size.width + delta);
+        const delta = Number(btn.dataset.resizeDelta);
+        const target = Math.max(Config.MIN_GRID_SIZE, size.width + delta);
         btn.disabled = true;
-        await handleExpandCanvas(target);
+        await handleResizeCanvas(target);
         renderAdminSizeInfo();
       });
     }
@@ -889,7 +1208,7 @@
       e.preventDefault();
       const submitBtn = dom.resizeForm.querySelector('button[type="submit"]');
       submitBtn.disabled = true;
-      await handleExpandCanvas(Number(dom.adminGridSize.value));
+      await handleResizeCanvas(Number(dom.adminGridSize.value));
       renderAdminSizeInfo();
     });
 
@@ -921,6 +1240,7 @@
 
       if (e.key === 'Escape') {
         closeAllModals();
+        toggleColorPicker(false);
         if (Canvas.getTool() !== 'draw') {
           Canvas.setTool('draw');
           syncToolButtons();
@@ -932,11 +1252,19 @@
         return;
       }
 
+      const step = e.shiftKey ? 140 : 60;
+      if (e.key === 'ArrowUp') { e.preventDefault(); Canvas.panBy(0, step); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); Canvas.panBy(0, -step); return; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); Canvas.panBy(step, 0); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); Canvas.panBy(-step, 0); return; }
+
       const key = e.key.toLowerCase();
+      if (key === 'h') togglePan();
       if (key === 'i') togglePipette();
       if (key === 'e') toggleEraser();
       if (key === 'g') toggleGridUI();
       if (key === 'r') Canvas.centerView();
+      if (key === 'c') toggleColorPicker();
       if (e.key === '+' || e.key === '=') Canvas.zoomBy(1.3);
       if (e.key === '-') Canvas.zoomBy(1 / 1.3);
       if (key === 'm') {
@@ -950,6 +1278,7 @@
   }
 
   async function bootstrap() {
+    loadRecentColors();
     cacheDom();
     renderPalette();
     selectColor(selectedColor);
@@ -1001,7 +1330,7 @@
         if (!dom.adminModal.classList.contains('hidden')) {
           renderAdminSizeInfo();
         }
-        showToast(`Toile agrandie en ${width}×${height} !`, 'success');
+        showToast(`Toile redimensionnée en ${width}×${height} !`, 'success');
       },
       onUserChange: () => {
         refreshAuthUI();

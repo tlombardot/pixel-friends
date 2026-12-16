@@ -93,11 +93,6 @@
         </div>
       </div>
 
-      <label class="checkbox-row">
-        <input id="mask-quantize" type="checkbox" checked />
-        <span>Adapter aux 20 couleurs</span>
-      </label>
-
       <label class="range-field">
         <div class="range-field__head">
           <span class="section-label">Opacité</span>
@@ -129,18 +124,61 @@
     </div>
   </aside>
 
-  <!-- Dock d'outils tactile en bas -->
-  <nav id="toolbar" class="hw-panel toolbar" aria-label="Outils de dessin">
-    <div class="active-cartridge" title="Couleur active">
-      <span id="active-color-preview" class="active-cartridge__chip"></span>
-      <span id="active-color-hex" class="active-cartridge__hex">#FF4500</span>
+  <!-- Popover Roue des couleurs -->
+  <aside id="color-picker-panel" class="hw-panel color-picker-panel hidden" aria-label="Roue des couleurs">
+    <div class="color-picker-panel__head">
+      <span class="section-label">Roue des couleurs</span>
+      <button id="btn-close-color-picker" type="button" class="icon-close" aria-label="Fermer la roue des couleurs">&times;</button>
     </div>
 
+    <div class="color-wheel-wrap">
+      <canvas id="color-wheel-canvas" width="184" height="184" aria-label="Sélecteur de teinte et saturation"></canvas>
+    </div>
+
+    <label class="range-field">
+      <div class="range-field__head">
+        <span class="section-label">Luminosité</span>
+        <span id="color-value-label" class="mono-val">100%</span>
+      </div>
+      <input id="color-value-slider" type="range" min="0" max="100" step="1" value="100" />
+    </label>
+
+    <div class="color-hex-row">
+      <span id="color-picker-preview" class="color-hex-row__preview" aria-hidden="true"></span>
+      <input id="color-hex-input" type="text" maxlength="7" value="#FF4500" aria-label="Code couleur hexadécimal" />
+    </div>
+
+    <div class="recent-colors-section">
+      <span class="section-label">Couleurs récentes</span>
+      <div id="recent-colors" class="recent-colors"></div>
+    </div>
+  </aside>
+
+  <!-- Dock d'outils tactile en bas -->
+  <nav id="toolbar" class="hw-panel toolbar" aria-label="Outils de dessin">
+    <button id="btn-color-wheel" type="button" class="active-cartridge active-cartridge--btn" title="Roue des couleurs (C)" aria-label="Ouvrir la roue des couleurs" aria-expanded="false">
+      <span id="active-color-preview" class="active-cartridge__chip"></span>
+      <span class="active-cartridge__meta">
+        <span class="wheel-badge" aria-hidden="true"></span>
+        <span id="active-color-hex" class="active-cartridge__hex">#FF4500</span>
+      </span>
+    </button>
+
     <div class="toolbar__divider" aria-hidden="true"></div>
-    <div id="palette" class="palette" role="group" aria-label="Palette de 20 couleurs"></div>
+    <div id="palette" class="palette" role="group" aria-label="Palette rapide de 20 couleurs"></div>
     <div class="toolbar__divider" aria-hidden="true"></div>
 
     <div class="toolbar__actions">
+      <button id="btn-pan" type="button" class="keycap" title="Main / Déplacer (H)" aria-label="Main déplacer" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <path d="M18 11V6a2 2 0 0 0-4 0v4" />
+          <path d="M14 10V4a2 2 0 0 0-4 0v6" />
+          <path d="M10 10.5V6a2 2 0 0 0-4 0v8" />
+          <path d="M6 14a6 6 0 0 0 12 0v-3a2 2 0 0 0-4 0" />
+        </svg>
+        <kbd>H</kbd>
+      </button>
+
       <button id="btn-pipette" type="button" class="keycap" title="Pipette (I)" aria-label="Pipette">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
           <path d="m2 22 1-1h3l9-9" />
@@ -304,13 +342,14 @@
           <h3>Taille de la toile</h3>
           <p id="admin-canvas-size-info" class="muted-text"></p>
           <div class="admin-expand-row">
-            <button type="button" class="btn btn--sm btn--ghost" data-expand-delta="20">+20</button>
-            <button type="button" class="btn btn--sm btn--ghost" data-expand-delta="50">+50</button>
-            <button type="button" class="btn btn--sm btn--ghost" data-expand-delta="100">+100</button>
+            <button type="button" class="btn btn--sm btn--ghost" data-resize-delta="-20">-20</button>
+            <button type="button" class="btn btn--sm btn--ghost" data-resize-delta="20">+20</button>
+            <button type="button" class="btn btn--sm btn--ghost" data-resize-delta="50">+50</button>
+            <button type="button" class="btn btn--sm btn--ghost" data-resize-delta="100">+100</button>
           </div>
           <form id="admin-resize-form" class="inline-form inline-form--2col">
-            <input id="admin-grid-size" type="number" min="101" max="500" placeholder="Ex : 150" required />
-            <button type="submit" class="btn btn--primary">Agrandir</button>
+            <input id="admin-grid-size" type="number" min="10" placeholder="Ex : 150" required />
+            <button type="submit" class="btn btn--primary">Appliquer</button>
           </form>
           <p id="resize-feedback" class="form-feedback"></p>
         </section>

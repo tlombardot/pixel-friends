@@ -11,7 +11,7 @@
   PixelWar.Config = Object.freeze({
     GRID_WIDTH: 100,
     GRID_HEIGHT: 100,
-    MAX_GRID_SIZE: 500,
+    MIN_GRID_SIZE: 10,
     DEFAULT_COLOR: '#FFFFFF',
 
     // Palette de 20 couleurs inspirée des éditeurs pixel art
@@ -32,14 +32,15 @@
 
     // Paramètres d'affichage du canvas
     CANVAS: Object.freeze({
-      MIN_ZOOM: 1,
+      MIN_ZOOM: 0.25,
       MAX_ZOOM: 64,
       GRID_MIN_ZOOM: 4
     }),
 
-    // Clés de persistance locale (masque modèle)
+    // Clés de persistance locale (masque modèle et couleurs récentes)
     STORAGE_KEYS: Object.freeze({
-      MASK: 'pixelwar_mask_v1'
+      MASK: 'pixelwar_mask_v1',
+      RECENT_COLORS: 'pixelwar_recent_colors_v1'
     }),
 
     // Configuration publique Supabase (sécurisée par RLS côté Postgres)

@@ -66,36 +66,9 @@
     }
   };
 
-  function hexToRgb(hex) {
-    const clean = hex.replace('#', '');
-    return {
-      r: parseInt(clean.slice(0, 2), 16),
-      g: parseInt(clean.slice(2, 4), 16),
-      b: parseInt(clean.slice(4, 6), 16)
-    };
-  }
-
   function rgbToHex(r, g, b) {
     const h = (n) => n.toString(16).padStart(2, '0').toUpperCase();
     return `#${h(r)}${h(g)}${h(b)}`;
-  }
-
-  const PALETTE_RGB = Config.PALETTE.map((hex) => ({ hex, ...hexToRgb(hex) }));
-
-  function findNearestPaletteColor(r, g, b) {
-    let best = PALETTE_RGB[0];
-    let bestDist = Infinity;
-    for (const c of PALETTE_RGB) {
-      const dr = r - c.r;
-      const dg = g - c.g;
-      const db = b - c.b;
-      const dist = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = c;
-      }
-    }
-    return best;
   }
 
   let sourceCanvas = null;
@@ -107,7 +80,6 @@
     active: false,
     visible: true,
     mode: 'overlay', // 'overlay' | 'dots'
-    quantize: true,
     opacity: 0.5,
     x: 0,
     y: 0,
@@ -115,7 +87,7 @@
     height: 32,
     sourceWidth: 32,
     sourceHeight: 32,
-    pixelGrid: [] // Tableau plat (width * height) de hex ou null
+    pixelGrid: [] // Tableau plat (width * height) de hex #RRGGBB ou null
   };
 
   function clamp(val, min, max) {
@@ -165,17 +137,8 @@
         continue;
       }
 
-      if (state.quantize) {
-        const nearest = findNearestPaletteColor(data[idx], data[idx + 1], data[idx + 2]);
-        data[idx] = nearest.r;
-        data[idx + 1] = nearest.g;
-        data[idx + 2] = nearest.b;
-        data[idx + 3] = 255;
-        grid[i] = nearest.hex;
-      } else {
-        data[idx + 3] = 255;
-        grid[i] = rgbToHex(data[idx], data[idx + 1], data[idx + 2]);
-      }
+      data[idx + 3] = 255;
+      grid[i] = rgbToHex(data[idx], data[idx + 1], data[idx + 2]);
     }
 
     bufferCtx.putImageData(imgData, 0, 0);
@@ -193,7 +156,6 @@
         dataUrl: sourceCanvas.toDataURL('image/png'),
         visible: state.visible,
         mode: state.mode,
-        quantize: state.quantize,
         opacity: state.opacity,
         x: state.x,
         y: state.y,
@@ -215,8 +177,8 @@
 
   function applySourceElement(imgEl, rawW, rawH, customOptions = {}) {
     const src = global.document.createElement('canvas');
-    // Borne la copie source à 128px max pour rester léger en mémoire et en localStorage
-    const maxSource = 128;
+    // Borne la copie source à 256px max pour rester léger tout en gardant le détail
+    const maxSource = 256;
     const scaleDown = Math.min(1, maxSource / Math.max(rawW, rawH));
     const sw = Math.max(1, Math.round(rawW * scaleDown));
     const sh = Math.max(1, Math.round(rawH * scaleDown));
@@ -233,7 +195,7 @@
     state.sourceHeight = rawH;
 
     const bounds = getGridBounds();
-    const defaultW = clamp(rawW, 8, 64);
+    const defaultW = clamp(rawW, 8, Math.min(96, bounds.width));
     const width = customOptions.width ? clamp(Math.round(customOptions.width), 1, bounds.width) : defaultW;
     const ratio = rawH / rawW;
     const height = clamp(Math.round(width * ratio), 1, bounds.height);
@@ -242,7 +204,6 @@
     state.height = height;
     state.visible = customOptions.visible !== undefined ? Boolean(customOptions.visible) : true;
     state.mode = customOptions.mode === 'dots' ? 'dots' : 'overlay';
-    state.quantize = customOptions.quantize !== undefined ? Boolean(customOptions.quantize) : true;
     state.opacity = customOptions.opacity !== undefined ? clamp(Number(customOptions.opacity), 0.1, 1) : 0.55;
     state.x =
       customOptions.x !== undefined
@@ -363,11 +324,6 @@
       state.opacity = clamp(Number(opts.opacity), 0.1, 1);
     }
 
-    if (opts.quantize !== undefined && Boolean(opts.quantize) !== state.quantize) {
-      state.quantize = Boolean(opts.quantize);
-      needsRebuild = true;
-    }
-
     const bounds = getGridBounds();
 
     if (opts.width !== undefined && !Number.isNaN(Number(opts.width))) {
@@ -422,7 +378,6 @@
       active: state.active,
       visible: state.visible,
       mode: state.mode,
-      quantize: state.quantize,
       opacity: state.opacity,
       x: state.x,
       y: state.y,
@@ -454,7 +409,6 @@
     clear,
     getPixelAt,
     getState,
-    getRenderData,
-    findNearestPaletteColor
+    getRenderData
   };
 })(window);

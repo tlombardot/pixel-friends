@@ -243,18 +243,17 @@
   }
 
   /**
-   * Agrandit la taille de la toile côté serveur (réservé admin via RLS).
+   * Modifie librement la taille de la toile côté serveur (réservé admin via RLS).
    */
-  async function expandGridSize(targetSize) {
+  async function setGridSize(targetSize) {
     const sb = getClient();
     if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
 
     const next = Math.round(Number(targetSize));
-    const currentMax = Math.max(gridSize.width, gridSize.height);
-    if (!Number.isInteger(next) || next <= currentMax || next > Config.MAX_GRID_SIZE) {
+    if (!Number.isInteger(next) || next < Config.MIN_GRID_SIZE || next > 32767) {
       return {
         ok: false,
-        error: `Saisissez une taille entre ${currentMax + 1} et ${Config.MAX_GRID_SIZE}.`
+        error: `Saisissez une taille d'au moins ${Config.MIN_GRID_SIZE} pixels (max 32767).`
       };
     }
 
@@ -266,7 +265,7 @@
       .single();
 
     if (error || !data) {
-      return { ok: false, error: (error && error.message) || 'Impossible d\'agrandir la toile.' };
+      return { ok: false, error: (error && error.message) || 'Impossible de modifier la taille de la toile.' };
     }
 
     gridSize = { width: data.grid_width, height: data.grid_height };
@@ -517,7 +516,8 @@
   PixelWar.Storage = {
     init,
     getGridSize,
-    expandGridSize,
+    setGridSize,
+    expandGridSize: setGridSize,
     getCanvas,
     getPixel,
     savePixel,

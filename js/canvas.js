@@ -133,7 +133,7 @@
     if (!canvasEl) return;
     if (state.isPanning) {
       canvasEl.style.cursor = 'grabbing';
-    } else if (state.spacePressed) {
+    } else if (state.spacePressed || state.tool === 'pan') {
       canvasEl.style.cursor = 'grab';
     } else if (state.tool === 'move-mask') {
       canvasEl.style.cursor = 'move';
@@ -393,7 +393,13 @@
     );
 
     // Surbrillance double-contraste de la case survolée
-    if (state.hoverX !== null && state.hoverY !== null && state.tool !== 'move-mask') {
+    if (
+      state.hoverX !== null &&
+      state.hoverY !== null &&
+      state.tool !== 'move-mask' &&
+      state.tool !== 'pan' &&
+      !state.isPanning
+    ) {
       const hx = state.offsetX + state.hoverX * state.scale;
       const hy = state.offsetY + state.hoverY * state.scale;
       const hs = state.scale;
@@ -436,9 +442,9 @@
       }
 
       const isRightOrMiddle = e.button === 2 || e.button === 1;
-      const isSpacePan = e.button === 0 && state.spacePressed;
+      const isSpaceOrHandPan = e.button === 0 && (state.spacePressed || state.tool === 'pan');
 
-      if (isRightOrMiddle || isSpacePan) {
+      if (isRightOrMiddle || isSpaceOrHandPan) {
         e.preventDefault();
         state.isPanning = true;
         state.panPointerId = e.pointerId;
@@ -469,20 +475,16 @@
       if (state.activePointers.size > 1) return;
 
       const cell = updateHoverFromEvent(e);
-      if (!cell) return;
 
-      if (state.tool === 'pipette') {
-        callbacks.onPickColor(cell.x, cell.y, getPixelColor(cell.x, cell.y));
-        return;
-      }
-
-      // Enregistre l'appui sans écrire tout de suite : valide uniquement au relâchement propre sur la même case
+      // Enregistre l'appui : si on glisse > 6px, bascule en déplacement fluide sans poser de pixel
       state.pendingClick = {
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
-        cellX: cell.x,
-        cellY: cell.y,
+        originOffsetX: state.offsetX,
+        originOffsetY: state.offsetY,
+        cellX: cell ? cell.x : null,
+        cellY: cell ? cell.y : null,
         canceled: false
       };
     });
@@ -503,21 +505,32 @@
         return;
       }
 
-      const cell = updateHoverFromEvent(e);
       if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
-        const dist = Math.hypot(
-          e.clientX - state.pendingClick.startX,
-          e.clientY - state.pendingClick.startY
-        );
-        if (
-          dist > 6 ||
-          !cell ||
-          cell.x !== state.pendingClick.cellX ||
-          cell.y !== state.pendingClick.cellY
-        ) {
-          state.pendingClick.canceled = true;
+        const click = state.pendingClick;
+        const dist = Math.hypot(e.clientX - click.startX, e.clientY - click.startY);
+        if (dist > 6) {
+          // Promotion fluide en déplacement (aucun pixel ne sera posé)
+          state.isPanning = true;
+          state.panPointerId = e.pointerId;
+          state.panStartX = click.startX;
+          state.panStartY = click.startY;
+          state.panOriginX = click.originOffsetX;
+          state.panOriginY = click.originOffsetY;
+          state.offsetX = click.originOffsetX + (e.clientX - click.startX);
+          state.offsetY = click.originOffsetY + (e.clientY - click.startY);
+          state.pendingClick = null;
+          updateCursor();
+          scheduleRender();
+          return;
         }
+        const cell = updateHoverFromEvent(e);
+        if (!cell || cell.x !== click.cellX || cell.y !== click.cellY) {
+          click.canceled = true;
+        }
+        return;
       }
+
+      updateHoverFromEvent(e);
     });
 
     global.addEventListener('pointerup', (e) => {
@@ -542,10 +555,19 @@
           !click.canceled &&
           state.activePointers.size === 0 &&
           cell &&
+          click.cellX !== null &&
           cell.x === click.cellX &&
           cell.y === click.cellY
         ) {
-          if (state.tool === 'eraser') {
+          if (state.tool === 'pipette') {
+            const maskColor = PixelWar.Mask ? PixelWar.Mask.getPixelAt(cell.x, cell.y) : null;
+            callbacks.onPickColor(
+              cell.x,
+              cell.y,
+              maskColor || getPixelColor(cell.x, cell.y),
+              Boolean(maskColor)
+            );
+          } else if (state.tool === 'eraser') {
             callbacks.onErasePixel(cell.x, cell.y);
           } else if (state.tool === 'draw') {
             callbacks.onPlacePixel(cell.x, cell.y);
@@ -703,13 +725,23 @@
   }
 
   /**
+   * Déplace la caméra de (dx, dy) pixels écran (flèches du clavier).
+   */
+  function panBy(dx, dy) {
+    state.offsetX += dx;
+    state.offsetY += dy;
+    scheduleRender();
+  }
+
+  /**
    * Centre la toile dans le viewport en adaptant le niveau de zoom initial.
    */
   function centerView() {
     const padding = 120;
     const availW = Math.max(200, state.viewportWidth - padding);
     const availH = Math.max(200, state.viewportHeight - padding - 80);
-    const fitScale = Math.floor(Math.min(availW / state.gridWidth, availH / state.gridHeight));
+    const rawFit = Math.min(availW / state.gridWidth, availH / state.gridHeight);
+    const fitScale = rawFit >= 2 ? Math.floor(rawFit) : Math.round(rawFit * 100) / 100;
 
     state.scale = Math.min(Config.CANVAS.MAX_ZOOM, Math.max(Config.CANVAS.MIN_ZOOM, fitScale));
     state.offsetX = Math.round((state.viewportWidth - state.gridWidth * state.scale) / 2);
@@ -733,7 +765,7 @@
   }
 
   function setTool(tool) {
-    if (tool === 'pipette' || tool === 'move-mask' || tool === 'eraser') {
+    if (tool === 'pipette' || tool === 'move-mask' || tool === 'eraser' || tool === 'pan') {
       state.tool = tool;
     } else {
       state.tool = 'draw';
@@ -765,6 +797,7 @@
     setPixel,
     getPixelColor,
     zoomBy,
+    panBy,
     centerView,
     setGridVisible,
     toggleGrid,
