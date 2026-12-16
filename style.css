@@ -118,20 +118,77 @@ body {
   color: var(--amber);
 }
 
-.hud-live {
-  padding: 1px 5px;
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  background: #3d3017;
-  color: var(--amber);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+.hud-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  cursor: default;
 }
 
-.hud-live--on {
-  background: #1b422d;
+.hud-signal {
+  display: block;
+  flex-shrink: 0;
+}
+
+.hud-signal__bar {
+  fill: currentColor;
+}
+
+.hud-signal__slash {
+  display: none;
+}
+
+.hud-presence__count {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hud-presence--online {
   color: var(--mint);
+}
+
+.hud-presence--online .hud-presence__count {
+  color: var(--text-main);
+}
+
+.hud-presence--connecting {
+  color: var(--amber);
+}
+
+.hud-presence--connecting .hud-signal {
+  animation: signal-pulse 1.2s steps(2, end) infinite;
+}
+
+.hud-presence--connecting .hud-presence__count {
+  color: var(--text-muted);
+}
+
+.hud-presence--offline {
+  color: var(--danger);
+}
+
+.hud-presence--offline .hud-signal__bar {
+  opacity: 0.32;
+}
+
+.hud-presence--offline .hud-signal__slash {
+  display: block;
+}
+
+.hud-presence--offline .hud-presence__count {
+  color: var(--danger);
+}
+
+@keyframes signal-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .hover-info__author {

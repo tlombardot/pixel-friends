@@ -23,6 +23,8 @@
   let maskProgressTimer = null;
   let pendingConfirmKey = null;
   let pendingConfirmTimer = null;
+  let realtimeStatus = 'connecting';
+  let onlineCount = 0;
 
   const dom = {};
 
@@ -32,7 +34,8 @@
     dom.hoverSwatch = document.getElementById('hover-swatch');
     dom.hoverCoords = document.getElementById('hover-coords');
     dom.hudZoom = document.getElementById('hud-zoom');
-    dom.hudLive = document.getElementById('hud-live');
+    dom.hudPresence = document.getElementById('hud-presence');
+    dom.hudOnlineCount = document.getElementById('hud-online-count');
     dom.hoverAuthor = document.getElementById('hover-author');
     dom.hoverMaskChip = document.getElementById('hover-mask-chip');
     dom.hoverMaskSwatch = document.getElementById('hover-mask-swatch');
@@ -513,10 +516,35 @@
     if (dom.btnZoomIn) dom.btnZoomIn.disabled = scale >= Config.CANVAS.MAX_ZOOM - 0.01;
   }
 
-  function updateRealtimeStatus(isLive) {
-    if (!dom.hudLive) return;
-    dom.hudLive.textContent = isLive ? 'LIVE' : 'SYNC';
-    dom.hudLive.classList.toggle('hud-live--on', Boolean(isLive));
+  function renderPresenceHUD() {
+    if (!dom.hudPresence || !dom.hudOnlineCount) return;
+    dom.hudPresence.className = `hud-presence hud-presence--${realtimeStatus}`;
+
+    if (realtimeStatus === 'online') {
+      const displayCount = Math.max(1, onlineCount);
+      dom.hudOnlineCount.textContent = String(displayCount);
+      dom.hudPresence.title = `${displayCount} en ligne · Connecté`;
+    } else if (realtimeStatus === 'offline') {
+      dom.hudOnlineCount.textContent = '×';
+      dom.hudPresence.title = 'Connexion perdue — reconnexion automatique';
+    } else {
+      dom.hudOnlineCount.textContent = '…';
+      dom.hudPresence.title = 'Connexion en cours…';
+    }
+  }
+
+  function updateRealtimeStatus(status) {
+    if (status === 'online' || status === 'connecting' || status === 'offline') {
+      realtimeStatus = status;
+    } else {
+      realtimeStatus = status ? 'online' : 'offline';
+    }
+    renderPresenceHUD();
+  }
+
+  function updatePresenceCount(count) {
+    onlineCount = Number.isFinite(count) ? Math.max(0, count) : 0;
+    renderPresenceHUD();
   }
 
   function syncMaskBounds(width, height) {
@@ -545,15 +573,19 @@
       return;
     }
 
-    const { placed, total, percent } = Mask.getProgress(Storage.getCanvas());
+    const { placed, wrong, total, percent } = Mask.getProgress(Storage.getCanvas());
     const isDone = total > 0 && placed === total;
 
     dom.maskProgressPct.textContent = `${percent}%`;
     dom.maskProgressFill.style.width = `${percent}%`;
     dom.maskProgressTrack.setAttribute('aria-valuenow', String(percent));
-    dom.maskProgressDetail.textContent = isDone
-      ? `Terminé ! ${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} pixels`
-      : `${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} pixels placés`;
+    if (isDone) {
+      dom.maskProgressDetail.textContent = `Terminé ! ${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} pixels`;
+    } else if (wrong > 0) {
+      dom.maskProgressDetail.textContent = `${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} bons · ${wrong.toLocaleString('fr-FR')} à corriger`;
+    } else {
+      dom.maskProgressDetail.textContent = `${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} pixels conformes`;
+    }
     dom.maskProgress.classList.toggle('mask-progress--done', isDone);
 
     dom.maskPillPct.textContent = `${percent}%`;
@@ -566,7 +598,7 @@
     maskProgressTimer = global.setTimeout(() => {
       maskProgressTimer = null;
       updateMaskProgress();
-    }, 80);
+    }, 250);
   }
 
   function syncMaskUI(maskState) {
@@ -1585,6 +1617,12 @@
       },
       onLeaderboardChange: renderLeaderboard,
       onRealtimeStatus: updateRealtimeStatus,
+      onPresenceChange: updatePresenceCount,
+      onPixelsReload: () => {
+        Canvas.loadFromStorage(Storage.getCanvas());
+        updateMaskProgress();
+        updateHoverTooltip(lastHover.x, lastHover.y);
+      },
       onPixelError: (msg) => showToast(msg, 'warning')
     });
 

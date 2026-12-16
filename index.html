@@ -26,7 +26,15 @@
         <span class="hud-sep" aria-hidden="true">·</span>
         <span id="hud-zoom" class="hud-zoom">8×</span>
         <span class="hud-sep" aria-hidden="true">·</span>
-        <span id="hud-live" class="hud-live" title="Statut temps réel">SYNC</span>
+        <span id="hud-presence" class="hud-presence hud-presence--connecting" title="Connexion au serveur…">
+          <svg class="hud-signal" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            <rect class="hud-signal__bar hud-signal__bar--1" x="1" y="8" width="2" height="3" />
+            <rect class="hud-signal__bar hud-signal__bar--2" x="5" y="5" width="2" height="6" />
+            <rect class="hud-signal__bar hud-signal__bar--3" x="9" y="2" width="2" height="9" />
+            <line class="hud-signal__slash" x1="1" y1="11" x2="11" y2="1" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" />
+          </svg>
+          <span id="hud-online-count" class="hud-presence__count">—</span>
+        </span>
       </div>
       <span id="hover-author" class="hover-info__author">Survolez la toile</span>
     </div>

@@ -66,9 +66,35 @@
     }
   };
 
+  const COLOR_MATCH_TOLERANCE = 110;
+
   function rgbToHex(r, g, b) {
     const h = (n) => n.toString(16).padStart(2, '0').toUpperCase();
     return `#${h(r)}${h(g)}${h(b)}`;
+  }
+
+  function parseHexRgb(hex) {
+    if (typeof hex !== 'string' || hex.length !== 7 || hex[0] !== '#') return null;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+    return [r, g, b];
+  }
+
+  /**
+   * Distance perceptuelle Redmean entre deux couleurs RGB (0 = identique).
+   */
+  function colorDistance(r1, g1, b1, r2, g2, b2) {
+    const rMean = (r1 + r2) * 0.5;
+    const dr = r1 - r2;
+    const dg = g1 - g2;
+    const db = b1 - b2;
+    return Math.sqrt(
+      ((512 + rMean) / 256) * dr * dr +
+      4 * dg * dg +
+      ((767 - rMean) / 256) * db * db
+    );
   }
 
   let sourceCanvas = null;
@@ -87,7 +113,8 @@
     height: 32,
     sourceWidth: 32,
     sourceHeight: 32,
-    pixelGrid: [] // Tableau plat (width * height) de hex #RRGGBB ou null
+    pixelGrid: [], // Tableau plat (width * height) de hex #RRGGBB ou null
+    pixelRgb: null // Uint8Array (width * height * 3) pour comparaison perceptuelle rapide
   };
 
   function clamp(val, min, max) {
@@ -137,6 +164,7 @@
     const imgData = bufferCtx.getImageData(0, 0, w, h);
     const data = imgData.data;
     const grid = new Array(w * h);
+    const rgbGrid = new Uint8Array(w * h * 3);
 
     for (let i = 0; i < w * h; i++) {
       const idx = i * 4;
@@ -152,10 +180,15 @@
 
       data[idx + 3] = 255;
       grid[i] = rgbToHex(data[idx], data[idx + 1], data[idx + 2]);
+      const rgbOffset = i * 3;
+      rgbGrid[rgbOffset] = data[idx];
+      rgbGrid[rgbOffset + 1] = data[idx + 1];
+      rgbGrid[rgbOffset + 2] = data[idx + 2];
     }
 
     bufferCtx.putImageData(imgData, 0, 0);
     state.pixelGrid = grid;
+    state.pixelRgb = rgbGrid;
   }
 
   function persist() {
@@ -374,6 +407,7 @@
     sourceCanvas = null;
     state.active = false;
     state.pixelGrid = [];
+    state.pixelRgb = null;
     notify();
   }
 
@@ -386,17 +420,20 @@
   }
 
   /**
-   * Calcule la progression des pixels du masque déjà correctement placés sur la toile.
+   * Calcule la progression locale du masque en tolérant les faibles écarts de teinte
+   * (aucune requête serveur : lecture directe du cache mémoire).
    */
   function getProgress(canvasMap) {
-    if (!state.active || state.pixelGrid.length === 0) {
-      return { placed: 0, total: 0, percent: 0 };
+    if (!state.active || state.pixelGrid.length === 0 || !state.pixelRgb) {
+      return { placed: 0, wrong: 0, total: 0, percent: 0 };
     }
 
     const bounds = getGridBounds();
     const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
+    const rgbCache = new Map();
     let total = 0;
     let placed = 0;
+    let wrong = 0;
 
     for (let ly = 0; ly < state.height; ly++) {
       const gy = state.y + ly;
@@ -404,19 +441,40 @@
       for (let lx = 0; lx < state.width; lx++) {
         const gx = state.x + lx;
         if (gx < 0 || gx >= bounds.width) continue;
-        const maskHex = state.pixelGrid[ly * state.width + lx];
-        if (!maskHex) continue;
+        const cellIdx = ly * state.width + lx;
+        if (!state.pixelGrid[cellIdx]) continue;
 
         total++;
         const cell = map[`${gx},${gy}`];
-        if (cell && cell.color && cell.color.toUpperCase() === maskHex.toUpperCase()) {
+        if (!cell || !cell.color) continue;
+
+        const keyHex = cell.color.toUpperCase();
+        let placedRgb = rgbCache.get(keyHex);
+        if (placedRgb === undefined) {
+          placedRgb = parseHexRgb(keyHex);
+          rgbCache.set(keyHex, placedRgb);
+        }
+        if (!placedRgb) continue;
+
+        const rgbOffset = cellIdx * 3;
+        const dist = colorDistance(
+          state.pixelRgb[rgbOffset],
+          state.pixelRgb[rgbOffset + 1],
+          state.pixelRgb[rgbOffset + 2],
+          placedRgb[0],
+          placedRgb[1],
+          placedRgb[2]
+        );
+        if (dist <= COLOR_MATCH_TOLERANCE) {
           placed++;
+        } else {
+          wrong++;
         }
       }
     }
 
     const percent = total > 0 ? Math.floor((placed / total) * 100) : 0;
-    return { placed, total, percent };
+    return { placed, wrong, total, percent };
   }
 
   function getState() {

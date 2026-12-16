@@ -17,6 +17,10 @@
   let leaderboardCache = [];
   let currentUser = null;
   const cellWriteSeq = new Map();
+  let onlineCount = 0;
+  let realtimeState = 'connecting'; // 'online' | 'connecting' | 'offline'
+  let fallbackPresenceKey = null;
+  let networkListenersBound = false;
   let gridSize = {
     width: Config.GRID_WIDTH,
     height: Config.GRID_HEIGHT
@@ -24,13 +28,35 @@
 
   let callbacks = {
     onPixelUpdate: () => {},
+    onPixelsReload: () => {},
     onCanvasReset: () => {},
     onUserChange: () => {},
     onRealtimeStatus: () => {},
+    onPresenceChange: () => {},
     onPixelError: () => {},
     onGridResize: () => {},
     onLeaderboardChange: () => {}
   };
+
+  function getPresenceKey() {
+    const storageKey = 'pixelwar_presence_id';
+    try {
+      let id = global.sessionStorage.getItem(storageKey);
+      if (!id) {
+        id =
+          global.crypto && typeof global.crypto.randomUUID === 'function'
+            ? global.crypto.randomUUID()
+            : `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        global.sessionStorage.setItem(storageKey, id);
+      }
+      return id;
+    } catch (_) {
+      if (!fallbackPresenceKey) {
+        fallbackPresenceKey = `p_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      }
+      return fallbackPresenceKey;
+    }
+  }
 
   function normalizeUsername(username) {
     return typeof username === 'string' ? username.trim() : '';
@@ -150,7 +176,16 @@
     }
 
     realtimeChannel = sb
-      .channel('pixel-war')
+      .channel('pixel-war', {
+        config: {
+          presence: { key: getPresenceKey() }
+        }
+      })
+      .on('presence', { event: 'sync' }, () => {
+        if (!realtimeChannel) return;
+        onlineCount = Object.keys(realtimeChannel.presenceState()).length;
+        callbacks.onPresenceChange(onlineCount);
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'pixels' },
@@ -241,7 +276,26 @@
         }
       )
       .subscribe((status) => {
-        callbacks.onRealtimeStatus(status === 'SUBSCRIBED');
+        if (status === 'SUBSCRIBED') {
+          if (global.navigator && global.navigator.onLine === false) {
+            realtimeState = 'offline';
+            callbacks.onRealtimeStatus('offline');
+            return;
+          }
+          realtimeState = 'online';
+          callbacks.onRealtimeStatus('online');
+          if (realtimeChannel) {
+            realtimeChannel.track({ online_at: new Date().toISOString() }).catch(() => {});
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          realtimeState = 'offline';
+          onlineCount = 0;
+          callbacks.onPresenceChange(0);
+          callbacks.onRealtimeStatus('offline');
+        } else {
+          realtimeState = 'connecting';
+          callbacks.onRealtimeStatus('connecting');
+        }
       });
   }
 
@@ -288,6 +342,29 @@
         });
       }
     });
+
+    if (!networkListenersBound) {
+      networkListenersBound = true;
+      global.addEventListener('offline', () => {
+        realtimeState = 'offline';
+        onlineCount = 0;
+        callbacks.onPresenceChange(0);
+        callbacks.onRealtimeStatus('offline');
+      });
+      global.addEventListener('online', async () => {
+        realtimeState = 'connecting';
+        callbacks.onRealtimeStatus('connecting');
+        subscribeRealtime();
+        await Promise.all([loadAllPixels(), loadLeaderboard()]);
+        callbacks.onPixelsReload();
+        callbacks.onLeaderboardChange(getLeaderboard());
+      });
+      global.addEventListener('pagehide', () => {
+        if (realtimeChannel) {
+          realtimeChannel.untrack().catch(() => {});
+        }
+      });
+    }
 
     await Promise.all([loadCanvasSettings(), loadAllPixels(), loadLeaderboard()]);
     subscribeRealtime();
@@ -572,11 +649,21 @@
     }
   }
 
+  function getOnlineCount() {
+    return onlineCount;
+  }
+
+  function getRealtimeState() {
+    return realtimeState;
+  }
+
   PixelWar.Storage = {
     init,
     getGridSize,
     setGridSize,
     expandGridSize: setGridSize,
+    getOnlineCount,
+    getRealtimeState,
     getLeaderboard,
     getCanvas,
     getPixel,
