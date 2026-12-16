@@ -11,6 +11,7 @@
   PixelWar.Config = Object.freeze({
     GRID_WIDTH: 100,
     GRID_HEIGHT: 100,
+    MAX_GRID_SIZE: 500,
     DEFAULT_COLOR: '#FFFFFF',
 
     // Palette de 20 couleurs inspirée des éditeurs pixel art
@@ -30,7 +31,7 @@
 
     // Paramètres d'affichage du canvas
     CANVAS: Object.freeze({
-      MIN_ZOOM: 2,
+      MIN_ZOOM: 1,
       MAX_ZOOM: 64,
       GRID_MIN_ZOOM: 4
     }),

@@ -632,6 +632,12 @@ input[type="range"] {
   color: var(--amber);
 }
 
+.keycap:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+}
+
 /* Toast */
 .toast {
   position: fixed;
@@ -776,7 +782,8 @@ input[type="range"] {
 }
 
 input[type="text"],
-input[type="password"] {
+input[type="password"],
+.inline-form input[type="number"] {
   width: 100%;
   height: 36px;
   padding: 0 10px;
@@ -1003,6 +1010,17 @@ input:focus {
   grid-template-columns: 1fr 1fr auto;
   gap: 8px;
   margin-bottom: 6px;
+}
+
+.inline-form--2col {
+  grid-template-columns: 1fr auto;
+}
+
+.admin-expand-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0;
 }
 
 .admin-section--danger {

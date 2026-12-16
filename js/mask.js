@@ -122,6 +122,13 @@
     return Math.min(max, Math.max(min, val));
   }
 
+  function getGridBounds() {
+    if (PixelWar.Storage && typeof PixelWar.Storage.getGridSize === 'function') {
+      return PixelWar.Storage.getGridSize();
+    }
+    return { width: Config.GRID_WIDTH, height: Config.GRID_HEIGHT };
+  }
+
   function ensureBufferCanvas() {
     if (!bufferCanvas && global.document) {
       bufferCanvas = global.document.createElement('canvas');
@@ -225,10 +232,11 @@
     state.sourceWidth = rawW;
     state.sourceHeight = rawH;
 
+    const bounds = getGridBounds();
     const defaultW = clamp(rawW, 8, 64);
-    const width = customOptions.width ? clamp(Math.round(customOptions.width), 1, Config.GRID_WIDTH) : defaultW;
+    const width = customOptions.width ? clamp(Math.round(customOptions.width), 1, bounds.width) : defaultW;
     const ratio = rawH / rawW;
-    const height = clamp(Math.round(width * ratio), 1, Config.GRID_HEIGHT);
+    const height = clamp(Math.round(width * ratio), 1, bounds.height);
 
     state.width = width;
     state.height = height;
@@ -238,12 +246,12 @@
     state.opacity = customOptions.opacity !== undefined ? clamp(Number(customOptions.opacity), 0.1, 1) : 0.55;
     state.x =
       customOptions.x !== undefined
-        ? clamp(Math.round(customOptions.x), -width + 1, Config.GRID_WIDTH - 1)
-        : Math.floor((Config.GRID_WIDTH - width) / 2);
+        ? clamp(Math.round(customOptions.x), -width + 1, bounds.width - 1)
+        : Math.floor((bounds.width - width) / 2);
     state.y =
       customOptions.y !== undefined
-        ? clamp(Math.round(customOptions.y), -height + 1, Config.GRID_HEIGHT - 1)
-        : Math.floor((Config.GRID_HEIGHT - height) / 2);
+        ? clamp(Math.round(customOptions.y), -height + 1, bounds.height - 1)
+        : Math.floor((bounds.height - height) / 2);
 
     rebuildBuffer();
     notify();
@@ -360,10 +368,12 @@
       needsRebuild = true;
     }
 
+    const bounds = getGridBounds();
+
     if (opts.width !== undefined && !Number.isNaN(Number(opts.width))) {
-      const nextW = clamp(Math.round(Number(opts.width)), 1, Config.GRID_WIDTH);
+      const nextW = clamp(Math.round(Number(opts.width)), 1, bounds.width);
       const ratio = state.sourceHeight / state.sourceWidth;
-      const nextH = clamp(Math.round(nextW * ratio), 1, Config.GRID_HEIGHT);
+      const nextH = clamp(Math.round(nextW * ratio), 1, bounds.height);
       if (nextW !== state.width || nextH !== state.height) {
         state.width = nextW;
         state.height = nextH;
@@ -372,10 +382,10 @@
     }
 
     if (opts.x !== undefined && !Number.isNaN(Number(opts.x))) {
-      state.x = clamp(Math.round(Number(opts.x)), -state.width + 1, Config.GRID_WIDTH - 1);
+      state.x = clamp(Math.round(Number(opts.x)), -state.width + 1, bounds.width - 1);
     }
     if (opts.y !== undefined && !Number.isNaN(Number(opts.y))) {
-      state.y = clamp(Math.round(Number(opts.y)), -state.height + 1, Config.GRID_HEIGHT - 1);
+      state.y = clamp(Math.round(Number(opts.y)), -state.height + 1, bounds.height - 1);
     }
 
     if (needsRebuild) {
@@ -386,8 +396,9 @@
 
   function center() {
     if (!state.active) return;
-    state.x = Math.floor((Config.GRID_WIDTH - state.width) / 2);
-    state.y = Math.floor((Config.GRID_HEIGHT - state.height) / 2);
+    const bounds = getGridBounds();
+    state.x = Math.floor((bounds.width - state.width) / 2);
+    state.y = Math.floor((bounds.height - state.height) / 2);
     notify();
   }
 

@@ -14,6 +14,7 @@
 
   let selectedColor = Config.PALETTE[6]; // Orange-rouge vif par défaut
   let lastHover = { x: null, y: null };
+  let lastLocalPlacement = { key: null, color: null, time: 0 };
   let toastTimer = null;
   let pendingConfirmKey = null;
   let pendingConfirmTimer = null;
@@ -47,6 +48,8 @@
     dom.btnMask = document.getElementById('btn-mask');
     dom.btnGrid = document.getElementById('btn-grid');
     dom.btnCenter = document.getElementById('btn-center');
+    dom.btnZoomOut = document.getElementById('btn-zoom-out');
+    dom.btnZoomIn = document.getElementById('btn-zoom-in');
     dom.btnDownload = document.getElementById('btn-download');
     dom.toast = document.getElementById('toast');
 
@@ -95,6 +98,11 @@
     dom.friendUsername = document.getElementById('friend-username');
     dom.friendPassword = document.getElementById('friend-password');
     dom.friendFeedback = document.getElementById('friend-feedback');
+    dom.adminCanvasSizeInfo = document.getElementById('admin-canvas-size-info');
+    dom.resizeForm = document.getElementById('admin-resize-form');
+    dom.adminGridSize = document.getElementById('admin-grid-size');
+    dom.resizeFeedback = document.getElementById('resize-feedback');
+    dom.expandButtons = Array.from(document.querySelectorAll('[data-expand-delta]'));
     dom.btnResetCanvas = document.getElementById('btn-reset-canvas');
   }
 
@@ -212,12 +220,28 @@
 
   function updateZoomReadout(scale) {
     dom.hudZoom.textContent = `${Math.round(scale * 10) / 10}×`;
+    if (dom.btnZoomOut) dom.btnZoomOut.disabled = scale <= Config.CANVAS.MIN_ZOOM + 0.01;
+    if (dom.btnZoomIn) dom.btnZoomIn.disabled = scale >= Config.CANVAS.MAX_ZOOM - 0.01;
   }
 
   function updateRealtimeStatus(isLive) {
     if (!dom.hudLive) return;
     dom.hudLive.textContent = isLive ? 'LIVE' : 'SYNC';
     dom.hudLive.classList.toggle('hud-live--on', Boolean(isLive));
+  }
+
+  function syncMaskBounds(width, height) {
+    if (dom.maskX) {
+      dom.maskX.min = String(-(width - 1));
+      dom.maskX.max = String(width - 1);
+    }
+    if (dom.maskY) {
+      dom.maskY.min = String(-(height - 1));
+      dom.maskY.max = String(height - 1);
+    }
+    if (dom.maskWidth) {
+      dom.maskWidth.max = String(width);
+    }
   }
 
   function syncMaskUI(maskState) {
@@ -261,6 +285,28 @@
     const pendingCount = users.filter((u) => !u.approved).length;
     dom.adminBadge.textContent = String(pendingCount);
     dom.adminBadge.classList.toggle('hidden', pendingCount === 0);
+  }
+
+  function renderAdminSizeInfo() {
+    if (!dom.adminCanvasSizeInfo) return;
+    const size = Storage.getGridSize();
+    const totalPixels = (size.width * size.height).toLocaleString('fr-FR');
+    const max = Config.MAX_GRID_SIZE;
+    const atMax = size.width >= max;
+
+    dom.adminCanvasSizeInfo.textContent = `Actuelle : ${size.width} × ${size.height} (${totalPixels} px) · Max : ${max} × ${max}`;
+    dom.adminGridSize.min = String(Math.min(max, size.width + 1));
+    dom.adminGridSize.max = String(max);
+    dom.adminGridSize.disabled = atMax;
+    const resizeSubmit = dom.resizeForm.querySelector('button[type="submit"]');
+    if (resizeSubmit) resizeSubmit.disabled = atMax;
+
+    for (const btn of dom.expandButtons) {
+      const delta = Number(btn.dataset.expandDelta);
+      const next = Math.min(max, size.width + delta);
+      btn.textContent = `+${delta} (${next}×${next})`;
+      btn.disabled = atMax || next <= size.width;
+    }
   }
 
   function refreshAuthUI() {
@@ -341,6 +387,7 @@
       return;
     }
 
+    renderAdminSizeInfo();
     dom.pendingList.innerHTML = '<p class="muted-text">Chargement…</p>';
     dom.usersList.innerHTML = '<p class="muted-text">Chargement…</p>';
 
@@ -482,6 +529,27 @@
     }
   }
 
+  async function handleExpandCanvas(targetSize) {
+    const currentUser = Storage.getCurrentUser();
+    if (!currentUser || currentUser.role !== 'admin') return;
+
+    dom.resizeFeedback.textContent = '';
+    const res = await Storage.expandGridSize(targetSize);
+    if (!res.ok) {
+      dom.resizeFeedback.className = 'form-feedback form-feedback--error';
+      dom.resizeFeedback.textContent = res.error;
+      return;
+    }
+
+    Canvas.setGridSize(res.size.width, res.size.height, Storage.getCanvas());
+    syncMaskBounds(res.size.width, res.size.height);
+    renderAdminSizeInfo();
+    dom.adminGridSize.value = '';
+    dom.resizeFeedback.className = 'form-feedback form-feedback--success';
+    dom.resizeFeedback.textContent = `Toile agrandie en ${res.size.width} × ${res.size.height}.`;
+    showToast(`Toile agrandie en ${res.size.width}×${res.size.height} !`, 'success');
+  }
+
   function handlePlacePixel(x, y) {
     const user = Storage.getCurrentUser();
     const existingPixel = Storage.getPixel(x, y);
@@ -492,8 +560,14 @@
       return false;
     }
 
+    lastLocalPlacement = {
+      key: `${x},${y}`,
+      color: selectedColor,
+      time: Date.now()
+    };
+
     Storage.savePixel(x, y, selectedColor, user.username);
-    Canvas.setPixel(x, y, selectedColor);
+    Canvas.setPixel(x, y, selectedColor, true);
 
     if (lastHover.x === x && lastHover.y === y) {
       updateHoverTooltip(x, y);
@@ -632,6 +706,8 @@
       Canvas.centerView();
       showToast('Vue recentrée.', 'info');
     });
+    dom.btnZoomIn.addEventListener('click', () => Canvas.zoomBy(1.3));
+    dom.btnZoomOut.addEventListener('click', () => Canvas.zoomBy(1 / 1.3));
     dom.btnDownload.addEventListener('click', downloadPNG);
 
     bindMaskEvents();
@@ -646,6 +722,7 @@
       const user = Storage.getCurrentUser();
       if (!user || user.role !== 'admin') return;
       dom.friendFeedback.textContent = '';
+      dom.resizeFeedback.textContent = '';
       renderAdminPanel();
       openModal(dom.adminModal);
     });
@@ -740,6 +817,25 @@
       await renderAdminPanel();
     });
 
+    for (const btn of dom.expandButtons) {
+      btn.addEventListener('click', async () => {
+        const size = Storage.getGridSize();
+        const delta = Number(btn.dataset.expandDelta);
+        const target = Math.min(Config.MAX_GRID_SIZE, size.width + delta);
+        btn.disabled = true;
+        await handleExpandCanvas(target);
+        renderAdminSizeInfo();
+      });
+    }
+
+    dom.resizeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const submitBtn = dom.resizeForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      await handleExpandCanvas(Number(dom.adminGridSize.value));
+      renderAdminSizeInfo();
+    });
+
     dom.btnResetCanvas.addEventListener('click', () => {
       const currentUser = Storage.getCurrentUser();
       if (!currentUser || currentUser.role !== 'admin') return;
@@ -783,6 +879,8 @@
       if (key === 'i') togglePipette();
       if (key === 'g') toggleGridUI();
       if (key === 'r') Canvas.centerView();
+      if (e.key === '+' || e.key === '=') Canvas.zoomBy(1.3);
+      if (e.key === '-') Canvas.zoomBy(1 / 1.3);
       if (key === 'm') {
         if (e.shiftKey && Mask.getState().active) {
           Mask.setOptions({ visible: !Mask.getState().visible });
@@ -814,7 +912,14 @@
 
     await Storage.init({
       onPixelUpdate: (x, y, pixel) => {
-        Canvas.setPixel(x, y, pixel ? pixel.color : Config.DEFAULT_COLOR);
+        const key = `${x},${y}`;
+        const isRecentEcho =
+          pixel &&
+          lastLocalPlacement.key === key &&
+          lastLocalPlacement.color === pixel.color &&
+          Date.now() - lastLocalPlacement.time < 3000;
+
+        Canvas.setPixel(x, y, pixel ? pixel.color : Config.DEFAULT_COLOR, Boolean(pixel) && !isRecentEcho);
         if (lastHover.x === x && lastHover.y === y) {
           updateHoverTooltip(x, y);
         }
@@ -823,6 +928,14 @@
         Canvas.loadFromStorage({});
         updateHoverTooltip(lastHover.x, lastHover.y);
         showToast('La toile a été réinitialisée.', 'info');
+      },
+      onGridResize: (width, height) => {
+        Canvas.setGridSize(width, height, Storage.getCanvas());
+        syncMaskBounds(width, height);
+        if (!dom.adminModal.classList.contains('hidden')) {
+          renderAdminSizeInfo();
+        }
+        showToast(`Toile agrandie en ${width}×${height} !`, 'success');
       },
       onUserChange: () => {
         refreshAuthUI();
@@ -834,7 +947,10 @@
       onPixelError: (msg) => showToast(msg, 'warning')
     });
 
-    Canvas.loadFromStorage(Storage.getCanvas());
+    const initialSize = Storage.getGridSize();
+    syncMaskBounds(initialSize.width, initialSize.height);
+    Canvas.setGridSize(initialSize.width, initialSize.height, Storage.getCanvas());
+    Canvas.centerView();
     refreshAuthUI();
   }
 

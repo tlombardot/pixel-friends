@@ -1,8 +1,8 @@
 /**
  * Moteur de rendu et d'interaction du canvas Pixel War.
  * Gère un buffer hors-écran 1:1 pour la netteté et l'export PNG,
- * le rendu du masque modèle (calque ou points guides), le zoom centré sur
- * le curseur, le déplacement, la grille et la surbrillance de la case.
+ * le rendu du masque modèle, les animations de pose 1 par 1,
+ * le zoom (molette et boutons +/-), le déplacement et la grille.
  */
 (function (global) {
   'use strict';
@@ -17,6 +17,8 @@
   let backdropPattern = null;
 
   const state = {
+    gridWidth: Config.GRID_WIDTH,
+    gridHeight: Config.GRID_HEIGHT,
     scale: 8,
     offsetX: 0,
     offsetY: 0,
@@ -28,7 +30,6 @@
     hoverX: null,
     hoverY: null,
     isPanning: false,
-    isPainting: false,
     isMovingMask: false,
     maskDragStartGridX: 0,
     maskDragStartGridY: 0,
@@ -39,7 +40,7 @@
     panStartY: 0,
     panOriginX: 0,
     panOriginY: 0,
-    lastPaintedKey: null,
+    animations: [],
     rafId: null
   };
 
@@ -103,7 +104,7 @@
 
   function screenToGrid(clientX, clientY) {
     const cell = clientToGridFloat(clientX, clientY);
-    if (cell.x < 0 || cell.x >= Config.GRID_WIDTH || cell.y < 0 || cell.y >= Config.GRID_HEIGHT) {
+    if (cell.x < 0 || cell.x >= state.gridWidth || cell.y < 0 || cell.y >= state.gridHeight) {
       return null;
     }
     return cell;
@@ -138,25 +139,36 @@
     }
   }
 
-  function paintCell(cell) {
-    if (!cell) return false;
-    const key = `${cell.x},${cell.y}`;
-    if (state.lastPaintedKey === key) return true;
-    state.lastPaintedKey = key;
-    return Boolean(callbacks.onPlacePixel(cell.x, cell.y));
-  }
-
   function rgbToHex(r, g, b) {
     const toHex = (v) => v.toString(16).padStart(2, '0').toUpperCase();
     return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
   }
 
   function getPixelColor(x, y) {
-    if (x < 0 || x >= Config.GRID_WIDTH || y < 0 || y >= Config.GRID_HEIGHT) {
+    if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) {
       return Config.DEFAULT_COLOR;
     }
     const data = bufferCtx.getImageData(x, y, 1, 1).data;
     return rgbToHex(data[0], data[1], data[2]);
+  }
+
+  function applyZoomAt(factor, anchorX, anchorY) {
+    const nextScale = Math.min(
+      Config.CANVAS.MAX_ZOOM,
+      Math.max(Config.CANVAS.MIN_ZOOM, state.scale * factor)
+    );
+    if (nextScale === state.scale) return state.scale;
+
+    const worldX = (anchorX - state.offsetX) / state.scale;
+    const worldY = (anchorY - state.offsetY) / state.scale;
+
+    state.scale = nextScale;
+    state.offsetX = anchorX - worldX * state.scale;
+    state.offsetY = anchorY - worldY * state.scale;
+
+    callbacks.onZoomChange(state.scale);
+    scheduleRender();
+    return state.scale;
   }
 
   function renderMask(mask) {
@@ -164,8 +176,8 @@
 
     const clipX = state.offsetX;
     const clipY = state.offsetY;
-    const clipW = Config.GRID_WIDTH * state.scale;
-    const clipH = Config.GRID_HEIGHT * state.scale;
+    const clipW = state.gridWidth * state.scale;
+    const clipH = state.gridHeight * state.scale;
 
     ctx.save();
     ctx.beginPath();
@@ -179,10 +191,10 @@
       ctx.globalAlpha = mask.opacity;
       for (let ly = 0; ly < mask.height; ly++) {
         const gy = mask.y + ly;
-        if (gy < 0 || gy >= Config.GRID_HEIGHT) continue;
+        if (gy < 0 || gy >= state.gridHeight) continue;
         for (let lx = 0; lx < mask.width; lx++) {
           const gx = mask.x + lx;
-          if (gx < 0 || gx >= Config.GRID_WIDTH) continue;
+          if (gx < 0 || gx >= state.gridWidth) continue;
           const color = mask.pixelGrid[ly * mask.width + lx];
           if (!color) continue;
 
@@ -192,7 +204,12 @@
           ctx.fillRect(px, py, dotSize, dotSize);
           ctx.strokeStyle = 'rgba(10, 9, 13, 0.85)';
           ctx.lineWidth = 1;
-          ctx.strokeRect(Math.round(px) + 0.5, Math.round(py) + 0.5, Math.max(1, dotSize - 1), Math.max(1, dotSize - 1));
+          ctx.strokeRect(
+            Math.round(px) + 0.5,
+            Math.round(py) + 0.5,
+            Math.max(1, dotSize - 1),
+            Math.max(1, dotSize - 1)
+          );
         }
       }
     } else {
@@ -213,7 +230,6 @@
 
     ctx.restore();
 
-    // Cadre jaune ambré en mode déplacement du masque
     if (state.tool === 'move-mask') {
       const mx = Math.round(state.offsetX + mask.x * state.scale) + 0.5;
       const my = Math.round(state.offsetY + mask.y * state.scale) + 0.5;
@@ -228,6 +244,61 @@
     }
   }
 
+  function renderPlacementAnimations(now) {
+    if (state.animations.length === 0) return;
+
+    const remaining = [];
+    for (const anim of state.animations) {
+      const t = (now - anim.startTime) / anim.duration;
+      if (t >= 1) continue;
+      remaining.push(anim);
+
+      const cx = state.offsetX + (anim.x + 0.5) * state.scale;
+      const cy = state.offsetY + (anim.y + 0.5) * state.scale;
+
+      // Rebond du bloc posé : 0.35 -> 1.28 -> 1.0
+      let popScale;
+      if (t < 0.35) {
+        const p = t / 0.35;
+        const ease = 1 - Math.pow(1 - p, 2);
+        popScale = 0.35 + 0.93 * ease;
+      } else {
+        const p = (t - 0.35) / 0.65;
+        const ease = 1 - Math.pow(1 - p, 3);
+        popScale = 1.28 - 0.28 * ease;
+      }
+
+      const size = Math.max(2, state.scale * popScale);
+      const x = cx - size / 2;
+      const y = cy - size / 2;
+
+      ctx.save();
+      ctx.fillStyle = anim.color;
+      ctx.fillRect(x, y, size, size);
+
+      if (t < 0.35) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${(1 - t / 0.35) * 0.45})`;
+        ctx.fillRect(x, y, size, size);
+      }
+
+      ctx.strokeStyle = '#0a090d';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, y, size, size);
+
+      // Onde d'impact carrée ambrée
+      const ringSize = Math.max(3, state.scale * (1 + 0.85 * (1 - Math.pow(1 - t, 2))));
+      ctx.strokeStyle = `rgba(255, 190, 46, ${(1 - t) * 0.85})`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - ringSize / 2, cy - ringSize / 2, ringSize, ringSize);
+      ctx.restore();
+    }
+
+    state.animations = remaining;
+    if (state.animations.length > 0) {
+      scheduleRender();
+    }
+  }
+
   function render() {
     if (!ctx) return;
     const dpr = global.devicePixelRatio || 1;
@@ -237,41 +308,39 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
-    // Tapis de dessin technique avec grille de points discrète
     const pattern = buildBackdropPattern();
     ctx.fillStyle = pattern || '#16151c';
     ctx.fillRect(0, 0, w, h);
 
-    const drawW = Config.GRID_WIDTH * state.scale;
-    const drawH = Config.GRID_HEIGHT * state.scale;
+    const drawW = state.gridWidth * state.scale;
+    const drawH = state.gridHeight * state.scale;
 
-    // Ombre dure pixel-offset sous la feuille 100x100
+    // Ombre dure pixel-offset sous la feuille
     ctx.fillStyle = '#0a090d';
     ctx.fillRect(Math.round(state.offsetX) + 6, Math.round(state.offsetY) + 6, Math.round(drawW), Math.round(drawH));
 
-    // Rendu pixel-perfect de la toile depuis le buffer 100x100
+    // Rendu pixel-perfect de la toile
     ctx.drawImage(
       bufferCanvas,
       0,
       0,
-      Config.GRID_WIDTH,
-      Config.GRID_HEIGHT,
+      state.gridWidth,
+      state.gridHeight,
       state.offsetX,
       state.offsetY,
       drawW,
       drawH
     );
 
-    // Calque modèle (masque pixel art)
     const maskData = PixelWar.Mask ? PixelWar.Mask.getRenderData() : null;
     renderMask(maskData);
 
-    // Grille activable (masquée automatiquement à très faible zoom pour garder la lisibilité)
+    // Grille activable
     if (state.showGrid && state.scale >= Config.CANVAS.GRID_MIN_ZOOM) {
       const startX = Math.max(0, Math.floor(-state.offsetX / state.scale));
-      const endX = Math.min(Config.GRID_WIDTH, Math.ceil((w - state.offsetX) / state.scale));
+      const endX = Math.min(state.gridWidth, Math.ceil((w - state.offsetX) / state.scale));
       const startY = Math.max(0, Math.floor(-state.offsetY / state.scale));
-      const endY = Math.min(Config.GRID_HEIGHT, Math.ceil((h - state.offsetY) / state.scale));
+      const endY = Math.min(state.gridHeight, Math.ceil((h - state.offsetY) / state.scale));
 
       ctx.strokeStyle = state.scale >= 12 ? 'rgba(10, 9, 13, 0.24)' : 'rgba(10, 9, 13, 0.14)';
       ctx.lineWidth = 1;
@@ -314,6 +383,9 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(hx + 1, hy + 1, Math.max(1, hs - 2), Math.max(1, hs - 2));
     }
+
+    // Animations de pose 1 par 1
+    renderPlacementAnimations(global.performance.now());
   }
 
   function bindEvents() {
@@ -326,26 +398,10 @@
         const rect = canvasEl.getBoundingClientRect();
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
-
         const zoomFactor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-        const nextScale = Math.min(
-          Config.CANVAS.MAX_ZOOM,
-          Math.max(Config.CANVAS.MIN_ZOOM, state.scale * zoomFactor)
-        );
 
-        if (nextScale === state.scale) return;
-
-        // Garde le point sous le curseur fixe pendant le zoom
-        const worldX = (mouseX - state.offsetX) / state.scale;
-        const worldY = (mouseY - state.offsetY) / state.scale;
-
-        state.scale = nextScale;
-        state.offsetX = mouseX - worldX * state.scale;
-        state.offsetY = mouseY - worldY * state.scale;
-
-        callbacks.onZoomChange(state.scale);
+        applyZoomAt(zoomFactor, mouseX, mouseY);
         updateHoverFromEvent(e);
-        scheduleRender();
       },
       { passive: false }
     );
@@ -387,9 +443,8 @@
         return;
       }
 
-      state.lastPaintedKey = null;
-      const placed = paintCell(cell);
-      state.isPainting = placed;
+      // Pose stricte 1 bloc par clic (aucun drag & paint)
+      callbacks.onPlacePixel(cell.x, cell.y);
     });
 
     global.addEventListener('mousemove', (e) => {
@@ -408,10 +463,7 @@
         return;
       }
 
-      const cell = updateHoverFromEvent(e);
-      if (state.isPainting && cell && state.tool === 'draw') {
-        paintCell(cell);
-      }
+      updateHoverFromEvent(e);
     });
 
     global.addEventListener('mouseup', () => {
@@ -420,8 +472,6 @@
         updateCursor();
       }
       state.isMovingMask = false;
-      state.isPainting = false;
-      state.lastPaintedKey = null;
     });
 
     canvasEl.addEventListener('mouseleave', () => {
@@ -454,7 +504,6 @@
       state.spacePressed = false;
       state.isPanning = false;
       state.isMovingMask = false;
-      state.isPainting = false;
       updateCursor();
     });
 
@@ -470,8 +519,8 @@
     callbacks = { ...callbacks, ...userCallbacks };
 
     bufferCanvas = global.document.createElement('canvas');
-    bufferCanvas.width = Config.GRID_WIDTH;
-    bufferCanvas.height = Config.GRID_HEIGHT;
+    bufferCanvas.width = state.gridWidth;
+    bufferCanvas.height = state.gridHeight;
     bufferCtx = bufferCanvas.getContext('2d', { willReadFrequently: true });
 
     resizeViewport();
@@ -481,11 +530,25 @@
   }
 
   /**
+   * Met à jour les dimensions de la toile et recharge les pixels existants.
+   */
+  function setGridSize(width, height, pixelMap) {
+    state.gridWidth = width;
+    state.gridHeight = height;
+    bufferCanvas.width = width;
+    bufferCanvas.height = height;
+    if (canvasEl) {
+      canvasEl.setAttribute('aria-label', `Toile Pixel War ${width} par ${height}`);
+    }
+    loadFromStorage(pixelMap);
+  }
+
+  /**
    * Charge intégralement les pixels depuis la couche de stockage.
    */
   function loadFromStorage(pixelMap) {
     bufferCtx.fillStyle = Config.DEFAULT_COLOR;
-    bufferCtx.fillRect(0, 0, Config.GRID_WIDTH, Config.GRID_HEIGHT);
+    bufferCtx.fillRect(0, 0, state.gridWidth, state.gridHeight);
 
     if (pixelMap && typeof pixelMap === 'object') {
       for (const [key, pixel] of Object.entries(pixelMap)) {
@@ -496,9 +559,9 @@
           Number.isInteger(x) &&
           Number.isInteger(y) &&
           x >= 0 &&
-          x < Config.GRID_WIDTH &&
+          x < state.gridWidth &&
           y >= 0 &&
-          y < Config.GRID_HEIGHT &&
+          y < state.gridHeight &&
           pixel &&
           pixel.color
         ) {
@@ -511,12 +574,31 @@
   }
 
   /**
-   * Met à jour un pixel sur le buffer hors-écran et rafraîchit l'affichage.
+   * Met à jour un pixel sur le buffer hors-écran avec animation de pose optionnelle.
    */
-  function setPixel(x, y, color) {
+  function setPixel(x, y, color, animate = false) {
+    if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) return;
     bufferCtx.fillStyle = color;
     bufferCtx.fillRect(x, y, 1, 1);
+
+    if (animate) {
+      state.animations = state.animations.filter((a) => a.x !== x || a.y !== y);
+      state.animations.push({
+        x,
+        y,
+        color,
+        startTime: global.performance.now(),
+        duration: 280
+      });
+    }
     scheduleRender();
+  }
+
+  /**
+   * Zoom ou dézoom centré sur le viewport (boutons accessibilité +/-).
+   */
+  function zoomBy(factor) {
+    return applyZoomAt(factor, state.viewportWidth / 2, state.viewportHeight / 2);
   }
 
   /**
@@ -526,11 +608,11 @@
     const padding = 120;
     const availW = Math.max(200, state.viewportWidth - padding);
     const availH = Math.max(200, state.viewportHeight - padding - 80);
-    const fitScale = Math.floor(Math.min(availW / Config.GRID_WIDTH, availH / Config.GRID_HEIGHT));
+    const fitScale = Math.floor(Math.min(availW / state.gridWidth, availH / state.gridHeight));
 
     state.scale = Math.min(Config.CANVAS.MAX_ZOOM, Math.max(Config.CANVAS.MIN_ZOOM, fitScale));
-    state.offsetX = Math.round((state.viewportWidth - Config.GRID_WIDTH * state.scale) / 2);
-    state.offsetY = Math.round((state.viewportHeight - Config.GRID_HEIGHT * state.scale) / 2) - 24;
+    state.offsetX = Math.round((state.viewportWidth - state.gridWidth * state.scale) / 2);
+    state.offsetY = Math.round((state.viewportHeight - state.gridHeight * state.scale) / 2) - 24;
     callbacks.onZoomChange(state.scale);
     scheduleRender();
   }
@@ -568,7 +650,7 @@
   }
 
   /**
-   * Exporte la toile en PNG 100x100 sans perte (1 pixel image = 1 pixel toile).
+   * Exporte la toile en PNG 1:1 sans perte.
    */
   function exportPNG() {
     return bufferCanvas.toDataURL('image/png');
@@ -576,9 +658,11 @@
 
   PixelWar.Canvas = {
     init,
+    setGridSize,
     loadFromStorage,
     setPixel,
     getPixelColor,
+    zoomBy,
     centerView,
     setGridVisible,
     toggleGrid,

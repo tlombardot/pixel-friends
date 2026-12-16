@@ -19,14 +19,19 @@
    * @returns {{ allowed: boolean, reason?: string }}
    */
   function canPlacePixel(user, x, y, currentPixel) {
+    const grid =
+      PixelWar.Storage && typeof PixelWar.Storage.getGridSize === 'function'
+        ? PixelWar.Storage.getGridSize()
+        : { width: Config.GRID_WIDTH, height: Config.GRID_HEIGHT };
+
     // 1. Vérification des limites de la grille
     if (
       !Number.isInteger(x) ||
       !Number.isInteger(y) ||
       x < 0 ||
-      x >= Config.GRID_WIDTH ||
+      x >= grid.width ||
       y < 0 ||
-      y >= Config.GRID_HEIGHT
+      y >= grid.height
     ) {
       return { allowed: false, reason: 'Position hors de la toile.' };
     }

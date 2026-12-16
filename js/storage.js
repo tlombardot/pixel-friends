@@ -15,13 +15,18 @@
   let realtimeChannel = null;
   let canvasCache = {};
   let currentUser = null;
+  let gridSize = {
+    width: Config.GRID_WIDTH,
+    height: Config.GRID_HEIGHT
+  };
 
   let callbacks = {
     onPixelUpdate: () => {},
     onCanvasReset: () => {},
     onUserChange: () => {},
     onRealtimeStatus: () => {},
-    onPixelError: () => {}
+    onPixelError: () => {},
+    onGridResize: () => {}
   };
 
   function normalizeUsername(username) {
@@ -88,6 +93,25 @@
     return canvasCache;
   }
 
+  async function loadCanvasSettings() {
+    const sb = getClient();
+    if (!sb) return gridSize;
+
+    const { data, error } = await sb
+      .from('canvas_settings')
+      .select('grid_width, grid_height')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (!error && data) {
+      gridSize = {
+        width: data.grid_width,
+        height: data.grid_height
+      };
+    }
+    return gridSize;
+  }
+
   function subscribeRealtime() {
     const sb = getClient();
     if (!sb) return;
@@ -145,6 +169,21 @@
           }
         }
       )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'canvas_settings' },
+        (payload) => {
+          const row = payload.new;
+          if (!row) return;
+          if (row.grid_width !== gridSize.width || row.grid_height !== gridSize.height) {
+            gridSize = {
+              width: row.grid_width,
+              height: row.grid_height
+            };
+            callbacks.onGridResize(gridSize.width, gridSize.height);
+          }
+        }
+      )
       .subscribe((status) => {
         callbacks.onRealtimeStatus(status === 'SUBSCRIBED');
       });
@@ -194,8 +233,43 @@
       }
     });
 
-    await loadAllPixels();
+    await Promise.all([loadCanvasSettings(), loadAllPixels()]);
     subscribeRealtime();
+  }
+
+  function getGridSize() {
+    return { width: gridSize.width, height: gridSize.height };
+  }
+
+  /**
+   * Agrandit la taille de la toile côté serveur (réservé admin via RLS).
+   */
+  async function expandGridSize(targetSize) {
+    const sb = getClient();
+    if (!sb) return { ok: false, error: 'Client Supabase indisponible.' };
+
+    const next = Math.round(Number(targetSize));
+    const currentMax = Math.max(gridSize.width, gridSize.height);
+    if (!Number.isInteger(next) || next <= currentMax || next > Config.MAX_GRID_SIZE) {
+      return {
+        ok: false,
+        error: `Saisissez une taille entre ${currentMax + 1} et ${Config.MAX_GRID_SIZE}.`
+      };
+    }
+
+    const { data, error } = await sb
+      .from('canvas_settings')
+      .update({ grid_width: next, grid_height: next })
+      .eq('id', 1)
+      .select('grid_width, grid_height')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Impossible d\'agrandir la toile.' };
+    }
+
+    gridSize = { width: data.grid_width, height: data.grid_height };
+    return { ok: true, size: getGridSize() };
   }
 
   function getCanvas() {
@@ -411,6 +485,8 @@
 
   PixelWar.Storage = {
     init,
+    getGridSize,
+    expandGridSize,
     getCanvas,
     getPixel,
     savePixel,
