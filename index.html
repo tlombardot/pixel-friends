@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixel War — Atelier</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="js/config.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/rules.js" defer></script>
+  <script src="js/mask.js" defer></script>
+  <script src="js/canvas.js" defer></script>
+  <script src="js/ui.js" defer></script>
+</head>
+<body>
+  <!-- Toile plein écran -->
+  <canvas id="pixel-canvas" aria-label="Toile Pixel War 100 par 100"></canvas>
+
+  <!-- Module lecture coordonnées / zoom / modèle (haut gauche) -->
+  <aside id="hover-info" class="hw-panel hover-info" aria-live="polite">
+    <span id="hover-swatch" class="hover-info__swatch" aria-hidden="true"></span>
+    <div class="hover-info__meta">
+      <div class="hover-info__top">
+        <span id="hover-coords" class="hover-info__coords">(—, —)</span>
+        <span class="hud-sep" aria-hidden="true">·</span>
+        <span id="hud-zoom" class="hud-zoom">8×</span>
+      </div>
+      <span id="hover-author" class="hover-info__author">Survolez la toile</span>
+    </div>
+    <div id="hover-mask-chip" class="mask-chip hidden">
+      <span id="hover-mask-swatch" class="mask-chip__swatch" aria-hidden="true"></span>
+      <span class="mask-chip__label">MODÈLE</span>
+      <span id="hover-mask-hex" class="mask-chip__hex">#000000</span>
+    </div>
+  </aside>
+
+  <!-- Bandeau compte en attente de validation -->
+  <div id="pending-banner" class="pending-banner hidden" role="status">
+    <span class="led led--pending" aria-hidden="true"></span>
+    EN ATTENTE DE VALIDATION — OBSERVATION SEULEMENT
+  </div>
+
+  <!-- Contrôles compte & admin (haut droite) -->
+  <header class="top-right-controls">
+    <button id="btn-admin" type="button" class="hw-btn hw-btn--admin hidden">
+      <span>Admin</span>
+      <span id="admin-pending-badge" class="pill-count hidden">0</span>
+    </button>
+    <button id="btn-account" type="button" class="hw-btn">
+      <span id="account-status-dot" class="led led--guest" aria-hidden="true"></span>
+      <span id="account-btn-label">Compte</span>
+    </button>
+  </header>
+
+  <!-- Tiroir flottant du Masque Pixel Art (droite) -->
+  <aside id="mask-panel" class="hw-panel mask-panel hidden" aria-label="Masque modèle pixel art">
+    <div class="mask-panel__head">
+      <div class="mask-panel__title">
+        <span class="led led--mask" aria-hidden="true"></span>
+        <h2>Masque Modèle</h2>
+      </div>
+      <button id="btn-close-mask" type="button" class="icon-close" aria-label="Fermer le panneau masque">&times;</button>
+    </div>
+
+    <div id="mask-dropzone" class="mask-dropzone">
+      <input id="mask-file-input" type="file" accept="image/*" class="sr-only" />
+      <label for="mask-file-input" class="mask-dropzone__label">
+        <strong>Importer une image</strong>
+        <span>PNG, JPG, GIF ou glisser-déposer</span>
+      </label>
+    </div>
+
+    <div class="mask-presets">
+      <span class="section-label">Modèles rapides</span>
+      <div class="mask-presets__row">
+        <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="heart">Cœur</button>
+        <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="sword">Épée</button>
+        <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="ghost">Fantôme</button>
+      </div>
+    </div>
+
+    <div id="mask-controls" class="mask-controls hidden">
+      <div class="mask-row">
+        <button id="btn-mask-visible" type="button" class="hw-btn hw-btn--sm hw-btn--active" aria-pressed="true">
+          Visible
+        </button>
+        <div class="segmented" role="group" aria-label="Style d'affichage du masque">
+          <button id="btn-mask-mode-overlay" type="button" class="seg-btn seg-btn--active">Calque</button>
+          <button id="btn-mask-mode-dots" type="button" class="seg-btn">Points</button>
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="mask-quantize" type="checkbox" checked />
+        <span>Adapter aux 20 couleurs</span>
+      </label>
+
+      <label class="range-field">
+        <div class="range-field__head">
+          <span class="section-label">Opacité</span>
+          <span id="mask-opacity-val" class="mono-val">55%</span>
+        </div>
+        <input id="mask-opacity" type="range" min="10" max="100" step="5" value="55" />
+      </label>
+
+      <div class="mask-grid-inputs">
+        <label class="num-field">
+          <span>X</span>
+          <input id="mask-x" type="number" min="-99" max="99" value="0" />
+        </label>
+        <label class="num-field">
+          <span>Y</span>
+          <input id="mask-y" type="number" min="-99" max="99" value="0" />
+        </label>
+        <label class="num-field">
+          <span>Largeur</span>
+          <input id="mask-width" type="number" min="1" max="100" value="32" />
+        </label>
+      </div>
+
+      <div class="mask-actions">
+        <button id="btn-mask-move" type="button" class="hw-btn hw-btn--sm">Déplacer</button>
+        <button id="btn-mask-center" type="button" class="hw-btn hw-btn--sm">Centrer</button>
+        <button id="btn-mask-clear" type="button" class="hw-btn hw-btn--sm hw-btn--danger">Retirer</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Dock d'outils tactile en bas -->
+  <nav id="toolbar" class="hw-panel toolbar" aria-label="Outils de dessin">
+    <div class="active-cartridge" title="Couleur active">
+      <span id="active-color-preview" class="active-cartridge__chip"></span>
+      <span id="active-color-hex" class="active-cartridge__hex">#FF4500</span>
+    </div>
+
+    <div class="toolbar__divider" aria-hidden="true"></div>
+    <div id="palette" class="palette" role="group" aria-label="Palette de 20 couleurs"></div>
+    <div class="toolbar__divider" aria-hidden="true"></div>
+
+    <div class="toolbar__actions">
+      <button id="btn-pipette" type="button" class="keycap" title="Pipette (I)" aria-label="Pipette">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <path d="m2 22 1-1h3l9-9" />
+          <path d="M3 21v-3l9-9" />
+          <path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" />
+        </svg>
+        <kbd>I</kbd>
+      </button>
+
+      <button id="btn-mask" type="button" class="keycap" title="Masque Pixel Art (M)" aria-label="Masque modèle">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <rect x="3" y="3" width="12" height="12" />
+          <path d="M9 15v6h12V9h-6" />
+        </svg>
+        <kbd>M</kbd>
+      </button>
+
+      <button id="btn-grid" type="button" class="keycap keycap--active" title="Grille ON/OFF (G)" aria-label="Afficher ou masquer la grille" aria-pressed="true">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" />
+          <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+        </svg>
+        <kbd>G</kbd>
+      </button>
+
+      <button id="btn-center" type="button" class="keycap" title="Recentrer la vue (R)" aria-label="Recentrer la vue">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <rect x="9" y="9" width="6" height="6" />
+          <path d="M2 12h4M18 12h4M12 2v4M12 18v4" />
+        </svg>
+        <kbd>R</kbd>
+      </button>
+
+      <button id="btn-download" type="button" class="keycap" title="Télécharger en PNG" aria-label="Télécharger en PNG">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <path d="M21 15v6H3v-6" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <kbd>PNG</kbd>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Notifications légères -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Modale Compte -->
+  <div id="account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="account-modal-title">Compte Joueur</h2>
+        <button type="button" class="icon-close" data-close-modal aria-label="Fermer">&times;</button>
+      </div>
+
+      <div id="account-auth-view">
+        <div class="tabs" role="tablist">
+          <button id="tab-login" type="button" class="tab-btn tab-btn--active" role="tab">Connexion</button>
+          <button id="tab-register" type="button" class="tab-btn" role="tab">Inscription</button>
+        </div>
+
+        <form id="login-form" class="modal-form">
+          <label class="field">
+            <span>Pseudo</span>
+            <input id="login-username" type="text" autocomplete="username" required />
+          </label>
+          <label class="field">
+            <span>Mot de passe</span>
+            <input id="login-password" type="password" autocomplete="current-password" required />
+          </label>
+          <p id="login-error" class="form-feedback form-feedback--error"></p>
+          <button type="submit" class="btn btn--primary btn--full">Se connecter</button>
+          <p class="hint-text">Compte admin initial : <code>admin</code> / <code>admin</code></p>
+        </form>
+
+        <form id="register-form" class="modal-form hidden">
+          <label class="field">
+            <span>Pseudo</span>
+            <input id="register-username" type="text" minlength="2" maxlength="24" autocomplete="username" required />
+          </label>
+          <label class="field">
+            <span>Mot de passe</span>
+            <input id="register-password" type="password" autocomplete="new-password" required />
+          </label>
+          <p class="hint-text">Les nouveaux comptes doivent être validés par un administrateur avant de pouvoir dessiner.</p>
+          <p id="register-error" class="form-feedback form-feedback--error"></p>
+          <button type="submit" class="btn btn--primary btn--full">Créer un compte</button>
+        </form>
+      </div>
+
+      <div id="account-profile-view" class="hidden">
+        <div class="profile-box">
+          <div>
+            <p class="muted-text">Connecté en tant que</p>
+            <p id="profile-username" class="profile-name"></p>
+          </div>
+          <span id="profile-status" class="badge"></span>
+        </div>
+        <button id="btn-logout" type="button" class="btn btn--danger btn--full">Se déconnecter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Panneau Admin -->
+  <div id="admin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div class="modal-card modal-card--wide">
+      <div class="modal-header">
+        <h2 id="admin-modal-title">Panneau Administrateur</h2>
+        <button type="button" class="icon-close" data-close-modal aria-label="Fermer">&times;</button>
+      </div>
+
+      <div class="admin-sections">
+        <section class="admin-section">
+          <h3>Comptes en attente</h3>
+          <div id="admin-pending-list" class="admin-list"></div>
+        </section>
+
+        <section class="admin-section">
+          <h3>Créer un compte approuvé (ami)</h3>
+          <form id="admin-friend-form" class="inline-form">
+            <input id="friend-username" type="text" placeholder="Pseudo" minlength="2" maxlength="24" required />
+            <input id="friend-password" type="password" placeholder="Mot de passe" required />
+            <button type="submit" class="btn btn--primary">Créer</button>
+          </form>
+          <p id="friend-feedback" class="form-feedback"></p>
+        </section>
+
+        <section class="admin-section">
+          <h3>Tous les comptes</h3>
+          <div id="admin-users-list" class="admin-list admin-list--scroll"></div>
+        </section>
+
+        <section class="admin-section admin-section--danger">
+          <div>
+            <h3>Zone sensible</h3>
+            <p class="muted-text">Efface tous les pixels posés sur la toile 100×100.</p>
+          </div>
+          <button id="btn-reset-canvas" type="button" class="btn btn--danger">Réinitialiser la toile</button>
+        </section>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

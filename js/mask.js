@@ -1,0 +1,449 @@
+/**
+ * Moteur de calque modèle (Masque Pixel Art) pour aider au tracé sur la toile.
+ * Supporte l'import d'images locales, des modèles intégrés, la quantification
+ * sur la palette de 20 couleurs, le mode Calque ou Points et la persistance locale.
+ */
+(function (global) {
+  'use strict';
+
+  const PixelWar = (global.PixelWar = global.PixelWar || {});
+  const Config = PixelWar.Config;
+
+  const PRESETS = {
+    heart: {
+      name: 'Cœur',
+      grid: [
+        '..RRR...RRR..',
+        '.RRRRR.RRRRR.',
+        'RRWWWRRRRRRRR',
+        'RRWWRRRRRRRRR',
+        'RRRRRRRRRRRRR',
+        'RRRRRRRRRRRRR',
+        '.RRRRRRRRRRR.',
+        '..RRRRRRRRR..',
+        '...RRRRRRR...',
+        '....RRRRR....',
+        '.....RRR.....',
+        '......R......'
+      ],
+      colors: { R: '#BE0039', W: '#FFFFFF' }
+    },
+    sword: {
+      name: 'Épée',
+      grid: [
+        '..........CC',
+        '.........CCC',
+        '........CCC.',
+        '.......CCC..',
+        '..B...CCC...',
+        '...B.CCC....',
+        '....BBB.....',
+        '...GYB......',
+        '..GY..B.....',
+        '.GY.........',
+        'YY..........'
+      ],
+      colors: { C: '#51E9F4', B: '#3690EA', G: '#9C6926', Y: '#FFD635' }
+    },
+    ghost: {
+      name: 'Fantôme',
+      grid: [
+        '....PPPPPP....',
+        '..PPPPPPPPPP..',
+        '.PPPPPPPPPPPP.',
+        '.PPPPPPPPPPPP.',
+        'PPWWBPPPPWWBPP',
+        'PPWBBPPPPWBBPP',
+        'PPWBBPPPPWBBPP',
+        'PPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPP',
+        'PPPPPPPPPPPPPP',
+        'PPP.PPPPPP.PPP',
+        'PP...PPPP...PP'
+      ],
+      colors: { P: '#51E9F4', W: '#FFFFFF', B: '#222222' }
+    }
+  };
+
+  function hexToRgb(hex) {
+    const clean = hex.replace('#', '');
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const h = (n) => n.toString(16).padStart(2, '0').toUpperCase();
+    return `#${h(r)}${h(g)}${h(b)}`;
+  }
+
+  const PALETTE_RGB = Config.PALETTE.map((hex) => ({ hex, ...hexToRgb(hex) }));
+
+  function findNearestPaletteColor(r, g, b) {
+    let best = PALETTE_RGB[0];
+    let bestDist = Infinity;
+    for (const c of PALETTE_RGB) {
+      const dr = r - c.r;
+      const dg = g - c.g;
+      const db = b - c.b;
+      const dist = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  let sourceCanvas = null;
+  let bufferCanvas = null;
+  let bufferCtx = null;
+  let onChangeCallback = () => {};
+
+  const state = {
+    active: false,
+    visible: true,
+    mode: 'overlay', // 'overlay' | 'dots'
+    quantize: true,
+    opacity: 0.5,
+    x: 0,
+    y: 0,
+    width: 32,
+    height: 32,
+    sourceWidth: 32,
+    sourceHeight: 32,
+    pixelGrid: [] // Tableau plat (width * height) de hex ou null
+  };
+
+  function clamp(val, min, max) {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function ensureBufferCanvas() {
+    if (!bufferCanvas && global.document) {
+      bufferCanvas = global.document.createElement('canvas');
+      bufferCtx = bufferCanvas.getContext('2d');
+    }
+  }
+
+  function rebuildBuffer() {
+    if (!state.active || !sourceCanvas) return;
+    ensureBufferCanvas();
+    if (!bufferCanvas) return;
+
+    const w = state.width;
+    const h = state.height;
+    bufferCanvas.width = w;
+    bufferCanvas.height = h;
+    bufferCtx.imageSmoothingEnabled = false;
+    bufferCtx.clearRect(0, 0, w, h);
+    bufferCtx.drawImage(sourceCanvas, 0, 0, w, h);
+
+    const imgData = bufferCtx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const grid = new Array(w * h);
+
+    for (let i = 0; i < w * h; i++) {
+      const idx = i * 4;
+      const a = data[idx + 3];
+      if (a < 96) {
+        data[idx] = 0;
+        data[idx + 1] = 0;
+        data[idx + 2] = 0;
+        data[idx + 3] = 0;
+        grid[i] = null;
+        continue;
+      }
+
+      if (state.quantize) {
+        const nearest = findNearestPaletteColor(data[idx], data[idx + 1], data[idx + 2]);
+        data[idx] = nearest.r;
+        data[idx + 1] = nearest.g;
+        data[idx + 2] = nearest.b;
+        data[idx + 3] = 255;
+        grid[i] = nearest.hex;
+      } else {
+        data[idx + 3] = 255;
+        grid[i] = rgbToHex(data[idx], data[idx + 1], data[idx + 2]);
+      }
+    }
+
+    bufferCtx.putImageData(imgData, 0, 0);
+    state.pixelGrid = grid;
+  }
+
+  function persist() {
+    if (!global.localStorage) return;
+    try {
+      if (!state.active || !sourceCanvas) {
+        global.localStorage.removeItem(Config.STORAGE_KEYS.MASK);
+        return;
+      }
+      const payload = {
+        dataUrl: sourceCanvas.toDataURL('image/png'),
+        visible: state.visible,
+        mode: state.mode,
+        quantize: state.quantize,
+        opacity: state.opacity,
+        x: state.x,
+        y: state.y,
+        width: state.width,
+        height: state.height,
+        sourceWidth: state.sourceWidth,
+        sourceHeight: state.sourceHeight
+      };
+      global.localStorage.setItem(Config.STORAGE_KEYS.MASK, JSON.stringify(payload));
+    } catch (_) {
+      // Ignore les dépassements éventuels de quota localStorage sur de très grandes images
+    }
+  }
+
+  function notify() {
+    persist();
+    onChangeCallback(getState());
+  }
+
+  function applySourceElement(imgEl, rawW, rawH, customOptions = {}) {
+    const src = global.document.createElement('canvas');
+    // Borne la copie source à 128px max pour rester léger en mémoire et en localStorage
+    const maxSource = 128;
+    const scaleDown = Math.min(1, maxSource / Math.max(rawW, rawH));
+    const sw = Math.max(1, Math.round(rawW * scaleDown));
+    const sh = Math.max(1, Math.round(rawH * scaleDown));
+
+    src.width = sw;
+    src.height = sh;
+    const sctx = src.getContext('2d');
+    sctx.imageSmoothingEnabled = rawW > maxSource || rawH > maxSource;
+    sctx.drawImage(imgEl, 0, 0, sw, sh);
+
+    sourceCanvas = src;
+    state.active = true;
+    state.sourceWidth = rawW;
+    state.sourceHeight = rawH;
+
+    const defaultW = clamp(rawW, 8, 64);
+    const width = customOptions.width ? clamp(Math.round(customOptions.width), 1, Config.GRID_WIDTH) : defaultW;
+    const ratio = rawH / rawW;
+    const height = clamp(Math.round(width * ratio), 1, Config.GRID_HEIGHT);
+
+    state.width = width;
+    state.height = height;
+    state.visible = customOptions.visible !== undefined ? Boolean(customOptions.visible) : true;
+    state.mode = customOptions.mode === 'dots' ? 'dots' : 'overlay';
+    state.quantize = customOptions.quantize !== undefined ? Boolean(customOptions.quantize) : true;
+    state.opacity = customOptions.opacity !== undefined ? clamp(Number(customOptions.opacity), 0.1, 1) : 0.55;
+    state.x =
+      customOptions.x !== undefined
+        ? clamp(Math.round(customOptions.x), -width + 1, Config.GRID_WIDTH - 1)
+        : Math.floor((Config.GRID_WIDTH - width) / 2);
+    state.y =
+      customOptions.y !== undefined
+        ? clamp(Math.round(customOptions.y), -height + 1, Config.GRID_HEIGHT - 1)
+        : Math.floor((Config.GRID_HEIGHT - height) / 2);
+
+    rebuildBuffer();
+    notify();
+  }
+
+  /**
+   * Initialise le module masque et restaure un éventuel masque enregistré.
+   */
+  function init(onChange) {
+    if (typeof onChange === 'function') {
+      onChangeCallback = onChange;
+    }
+    restoreFromStorage();
+  }
+
+  function restoreFromStorage() {
+    if (!global.localStorage || !global.document) return;
+    try {
+      const raw = global.localStorage.getItem(Config.STORAGE_KEYS.MASK);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || !saved.dataUrl) return;
+
+      const img = new global.Image();
+      img.onload = () => {
+        applySourceElement(img, saved.sourceWidth || img.width, saved.sourceHeight || img.height, {
+          visible: saved.visible,
+          mode: saved.mode,
+          quantize: saved.quantize,
+          opacity: saved.opacity,
+          x: saved.x,
+          y: saved.y,
+          width: saved.width
+        });
+      };
+      img.src = saved.dataUrl;
+    } catch (_) {
+      global.localStorage.removeItem(Config.STORAGE_KEYS.MASK);
+    }
+  }
+
+  /**
+   * Charge un fichier image local (PNG, JPG, WebP, GIF) en masque de référence.
+   */
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith('image/')) {
+        reject(new Error('Veuillez sélectionner un fichier image valide.'));
+        return;
+      }
+
+      const reader = new global.FileReader();
+      reader.onerror = () => reject(new Error('Impossible de lire le fichier image.'));
+      reader.onload = () => {
+        const img = new global.Image();
+        img.onerror = () => reject(new Error('Image corrompue ou non prise en charge.'));
+        img.onload = () => {
+          applySourceElement(img, img.width, img.height);
+          resolve(getState());
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /**
+   * Charge l'un des modèles pixel art intégrés ('heart', 'sword', 'ghost').
+   */
+  function loadPreset(presetId) {
+    const preset = PRESETS[presetId];
+    if (!preset) return null;
+
+    const h = preset.grid.length;
+    const w = preset.grid[0].length;
+    const temp = global.document.createElement('canvas');
+    temp.width = w;
+    temp.height = h;
+    const tctx = temp.getContext('2d');
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const ch = preset.grid[y][x];
+        const color = preset.colors[ch];
+        if (color) {
+          tctx.fillStyle = color;
+          tctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+
+    // Propose une taille confortable à l'échelle de la toile 100x100
+    const targetW = clamp(w * 2, 16, 40);
+    applySourceElement(temp, w, h, { width: targetW });
+    return getState();
+  }
+
+  /**
+   * Met à jour les options du masque (visibilité, mode, quantification, opacité, position, taille).
+   */
+  function setOptions(opts = {}) {
+    if (!state.active) return;
+
+    let needsRebuild = false;
+
+    if (opts.visible !== undefined) state.visible = Boolean(opts.visible);
+    if (opts.mode === 'overlay' || opts.mode === 'dots') state.mode = opts.mode;
+    if (opts.opacity !== undefined && !Number.isNaN(Number(opts.opacity))) {
+      state.opacity = clamp(Number(opts.opacity), 0.1, 1);
+    }
+
+    if (opts.quantize !== undefined && Boolean(opts.quantize) !== state.quantize) {
+      state.quantize = Boolean(opts.quantize);
+      needsRebuild = true;
+    }
+
+    if (opts.width !== undefined && !Number.isNaN(Number(opts.width))) {
+      const nextW = clamp(Math.round(Number(opts.width)), 1, Config.GRID_WIDTH);
+      const ratio = state.sourceHeight / state.sourceWidth;
+      const nextH = clamp(Math.round(nextW * ratio), 1, Config.GRID_HEIGHT);
+      if (nextW !== state.width || nextH !== state.height) {
+        state.width = nextW;
+        state.height = nextH;
+        needsRebuild = true;
+      }
+    }
+
+    if (opts.x !== undefined && !Number.isNaN(Number(opts.x))) {
+      state.x = clamp(Math.round(Number(opts.x)), -state.width + 1, Config.GRID_WIDTH - 1);
+    }
+    if (opts.y !== undefined && !Number.isNaN(Number(opts.y))) {
+      state.y = clamp(Math.round(Number(opts.y)), -state.height + 1, Config.GRID_HEIGHT - 1);
+    }
+
+    if (needsRebuild) {
+      rebuildBuffer();
+    }
+    notify();
+  }
+
+  function center() {
+    if (!state.active) return;
+    state.x = Math.floor((Config.GRID_WIDTH - state.width) / 2);
+    state.y = Math.floor((Config.GRID_HEIGHT - state.height) / 2);
+    notify();
+  }
+
+  function clear() {
+    sourceCanvas = null;
+    state.active = false;
+    state.pixelGrid = [];
+    notify();
+  }
+
+  function getPixelAt(gx, gy) {
+    if (!state.active || !state.visible) return null;
+    const lx = gx - state.x;
+    const ly = gy - state.y;
+    if (lx < 0 || lx >= state.width || ly < 0 || ly >= state.height) return null;
+    return state.pixelGrid[ly * state.width + lx] || null;
+  }
+
+  function getState() {
+    return {
+      active: state.active,
+      visible: state.visible,
+      mode: state.mode,
+      quantize: state.quantize,
+      opacity: state.opacity,
+      x: state.x,
+      y: state.y,
+      width: state.width,
+      height: state.height
+    };
+  }
+
+  function getRenderData() {
+    if (!state.active || !state.visible || !bufferCanvas) return null;
+    return {
+      mode: state.mode,
+      opacity: state.opacity,
+      x: state.x,
+      y: state.y,
+      width: state.width,
+      height: state.height,
+      bufferCanvas,
+      pixelGrid: state.pixelGrid
+    };
+  }
+
+  PixelWar.Mask = {
+    init,
+    loadImageFile,
+    loadPreset,
+    setOptions,
+    center,
+    clear,
+    getPixelAt,
+    getState,
+    getRenderData,
+    findNearestPaletteColor
+  };
+})(window);
