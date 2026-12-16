@@ -385,6 +385,40 @@
     return state.pixelGrid[ly * state.width + lx] || null;
   }
 
+  /**
+   * Calcule la progression des pixels du masque déjà correctement placés sur la toile.
+   */
+  function getProgress(canvasMap) {
+    if (!state.active || state.pixelGrid.length === 0) {
+      return { placed: 0, total: 0, percent: 0 };
+    }
+
+    const bounds = getGridBounds();
+    const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
+    let total = 0;
+    let placed = 0;
+
+    for (let ly = 0; ly < state.height; ly++) {
+      const gy = state.y + ly;
+      if (gy < 0 || gy >= bounds.height) continue;
+      for (let lx = 0; lx < state.width; lx++) {
+        const gx = state.x + lx;
+        if (gx < 0 || gx >= bounds.width) continue;
+        const maskHex = state.pixelGrid[ly * state.width + lx];
+        if (!maskHex) continue;
+
+        total++;
+        const cell = map[`${gx},${gy}`];
+        if (cell && cell.color && cell.color.toUpperCase() === maskHex.toUpperCase()) {
+          placed++;
+        }
+      }
+    }
+
+    const percent = total > 0 ? Math.floor((placed / total) * 100) : 0;
+    return { placed, total, percent };
+  }
+
   function getState() {
     return {
       active: state.active,
@@ -420,6 +454,7 @@
     center,
     clear,
     getPixelAt,
+    getProgress,
     getState,
     getRenderData
   };

@@ -20,6 +20,7 @@
   const recentLocalActions = new Map();
   let lastActionAt = 0;
   let toastTimer = null;
+  let maskProgressTimer = null;
   let pendingConfirmKey = null;
   let pendingConfirmTimer = null;
 
@@ -80,6 +81,14 @@
     dom.maskDropzone = document.getElementById('mask-dropzone');
     dom.maskFileInput = document.getElementById('mask-file-input');
     dom.maskControls = document.getElementById('mask-controls');
+    dom.maskProgress = document.getElementById('mask-progress');
+    dom.maskProgressPct = document.getElementById('mask-progress-pct');
+    dom.maskProgressTrack = document.getElementById('mask-progress-track');
+    dom.maskProgressFill = document.getElementById('mask-progress-fill');
+    dom.maskProgressDetail = document.getElementById('mask-progress-detail');
+    dom.maskProgressPill = document.getElementById('mask-progress-pill');
+    dom.maskPillPct = document.getElementById('mask-pill-pct');
+    dom.maskPillFill = document.getElementById('mask-pill-fill');
     dom.btnMaskVisible = document.getElementById('btn-mask-visible');
     dom.btnMaskModeOverlay = document.getElementById('btn-mask-mode-overlay');
     dom.btnMaskModeDots = document.getElementById('btn-mask-mode-dots');
@@ -521,6 +530,42 @@
     }
   }
 
+  function updateMaskProgress() {
+    if (!dom.maskProgress || !dom.maskProgressPill) return;
+    const maskState = Mask.getState();
+    const isPanelHidden = dom.maskPanel.classList.contains('hidden');
+    dom.maskProgressPill.classList.toggle('hidden', !maskState.active || !isPanelHidden);
+
+    if (!maskState.active) {
+      dom.maskProgress.classList.remove('mask-progress--done');
+      dom.maskProgressPill.classList.remove('mask-progress--done');
+      return;
+    }
+
+    const { placed, total, percent } = Mask.getProgress(Storage.getCanvas());
+    const isDone = total > 0 && placed === total;
+
+    dom.maskProgressPct.textContent = `${percent}%`;
+    dom.maskProgressFill.style.width = `${percent}%`;
+    dom.maskProgressTrack.setAttribute('aria-valuenow', String(percent));
+    dom.maskProgressDetail.textContent = isDone
+      ? `Terminé ! ${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} pixels`
+      : `${placed.toLocaleString('fr-FR')} / ${total.toLocaleString('fr-FR')} pixels placés`;
+    dom.maskProgress.classList.toggle('mask-progress--done', isDone);
+
+    dom.maskPillPct.textContent = `${percent}%`;
+    dom.maskPillFill.style.width = `${percent}%`;
+    dom.maskProgressPill.classList.toggle('mask-progress--done', isDone);
+  }
+
+  function scheduleMaskProgressUpdate() {
+    if (maskProgressTimer !== null) return;
+    maskProgressTimer = global.setTimeout(() => {
+      maskProgressTimer = null;
+      updateMaskProgress();
+    }, 80);
+  }
+
   function syncMaskUI(maskState) {
     dom.maskControls.classList.toggle('hidden', !maskState.active);
 
@@ -529,6 +574,7 @@
         Canvas.setTool('draw');
       }
       syncToolButtons();
+      updateMaskProgress();
       updateHoverTooltip(lastHover.x, lastHover.y);
       Canvas.requestRender();
       return;
@@ -550,6 +596,7 @@
     if (document.activeElement !== dom.maskWidth) dom.maskWidth.value = String(maskState.width);
 
     syncToolButtons();
+    updateMaskProgress();
     updateHoverTooltip(lastHover.x, lastHover.y);
     Canvas.requestRender();
   }
@@ -859,6 +906,7 @@
 
     Storage.savePixel(x, y, selectedColor, user.username);
     Canvas.setPixel(x, y, selectedColor, true, 'place');
+    updateMaskProgress();
 
     if (lastHover.x === x && lastHover.y === y) {
       updateHoverTooltip(x, y);
@@ -890,6 +938,7 @@
 
     Storage.erasePixel(x, y);
     Canvas.setPixel(x, y, Config.DEFAULT_COLOR, true, 'erase');
+    updateMaskProgress();
 
     if (lastHover.x === x && lastHover.y === y) {
       updateHoverTooltip(x, y);
@@ -942,6 +991,7 @@
       focusCanvas();
     }
     syncToolButtons();
+    updateMaskProgress();
   }
 
   function toggleGridUI() {
@@ -1054,11 +1104,9 @@
 
   function bindMaskEvents() {
     dom.btnMask.addEventListener('click', toggleMaskPanel);
+    dom.maskProgressPill.addEventListener('click', () => toggleMaskPanel(true));
     dom.btnCloseMask.addEventListener('click', () => {
-      dom.maskPanel.classList.add('hidden');
-      if (Canvas.getTool() === 'move-mask') Canvas.setTool('draw');
-      syncToolButtons();
-      focusCanvas();
+      toggleMaskPanel(false);
     });
 
     dom.maskFileInput.addEventListener('change', (e) => {
@@ -1479,15 +1527,18 @@
         if (lastHover.x === x && lastHover.y === y) {
           updateHoverTooltip(x, y);
         }
+        scheduleMaskProgressUpdate();
       },
       onCanvasReset: () => {
         Canvas.loadFromStorage({});
         updateHoverTooltip(lastHover.x, lastHover.y);
+        updateMaskProgress();
         showToast('La toile a été réinitialisée.', 'info');
       },
       onGridResize: (width, height) => {
         Canvas.setGridSize(width, height, Storage.getCanvas());
         syncMaskBounds(width, height);
+        updateMaskProgress();
         if (!dom.adminModal.classList.contains('hidden')) {
           renderAdminSizeInfo();
         }
@@ -1509,6 +1560,7 @@
     Canvas.setGridSize(initialSize.width, initialSize.height, Storage.getCanvas());
     Canvas.centerView();
     Mask.init(syncMaskUI);
+    updateMaskProgress();
     refreshAuthUI();
     renderLeaderboard();
   }

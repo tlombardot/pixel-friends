@@ -371,7 +371,7 @@
       const startY = Math.max(0, Math.floor(-state.offsetY / state.scale));
       const endY = Math.min(state.gridHeight, Math.ceil((h - state.offsetY) / state.scale));
 
-      ctx.strokeStyle = state.scale >= 12 ? 'rgba(10, 9, 13, 0.24)' : 'rgba(10, 9, 13, 0.14)';
+      ctx.strokeStyle = state.scale >= 12 ? 'rgba(243, 238, 228, 0.15)' : 'rgba(243, 238, 228, 0.08)';
       ctx.lineWidth = 1;
       ctx.beginPath();
 
@@ -388,14 +388,23 @@
       ctx.stroke();
     }
 
-    // Cadre encre net autour de la toile
+    // Cadre encre net + liseré subtil autour de la toile sombre
+    ctx.strokeStyle = '#3e3a4d';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(
+      Math.round(state.offsetX) - 0.5,
+      Math.round(state.offsetY) - 0.5,
+      Math.round(drawW) + 1,
+      Math.round(drawH) + 1
+    );
+
     ctx.strokeStyle = '#0a090d';
     ctx.lineWidth = 2;
     ctx.strokeRect(
-      Math.round(state.offsetX) - 1,
-      Math.round(state.offsetY) - 1,
-      Math.round(drawW) + 2,
-      Math.round(drawH) + 2
+      Math.round(state.offsetX) - 2,
+      Math.round(state.offsetY) - 2,
+      Math.round(drawW) + 4,
+      Math.round(drawH) + 4
     );
 
     // Surbrillance double-contraste de la case survolée

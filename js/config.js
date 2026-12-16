@@ -12,7 +12,7 @@
     GRID_WIDTH: 100,
     GRID_HEIGHT: 100,
     MIN_GRID_SIZE: 10,
-    DEFAULT_COLOR: '#FFFFFF',
+    DEFAULT_COLOR: '#2B2936',
 
     // Palette de 20 couleurs inspirée des éditeurs pixel art
     PALETTE: Object.freeze([

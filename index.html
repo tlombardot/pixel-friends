@@ -66,6 +66,17 @@
     </button>
   </header>
 
+  <!-- Mini barre de progression du masque (visible quand le tiroir est fermé) -->
+  <button id="mask-progress-pill" type="button" class="hw-panel mask-progress-pill hidden" title="Ouvrir le panneau Masque (M)">
+    <div class="mask-progress-pill__top">
+      <span class="section-label">MASQUE</span>
+      <span id="mask-pill-pct" class="mono-val">0%</span>
+    </div>
+    <div class="mask-progress__track mask-progress__track--sm">
+      <div id="mask-pill-fill" class="mask-progress__fill" style="width: 0%;"></div>
+    </div>
+  </button>
+
   <!-- Tiroir Classement (gauche, sous le module coordonnées) -->
   <aside id="leaderboard-panel" class="hw-panel leaderboard-panel hidden" aria-label="Classement des joueurs">
     <div class="mask-panel__head">
@@ -107,6 +118,17 @@
     </div>
 
     <div id="mask-controls" class="mask-controls hidden">
+      <div id="mask-progress" class="mask-progress">
+        <div class="mask-progress__head">
+          <span class="section-label">Progression</span>
+          <span id="mask-progress-pct" class="mono-val">0%</span>
+        </div>
+        <div id="mask-progress-track" class="mask-progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="mask-progress-fill" class="mask-progress__fill" style="width: 0%;"></div>
+        </div>
+        <p id="mask-progress-detail" class="muted-text">0 / 0 pixels placés</p>
+      </div>
+
       <div class="mask-row">
         <button id="btn-mask-visible" type="button" class="hw-btn hw-btn--sm hw-btn--active" aria-pressed="true">
           Visible
