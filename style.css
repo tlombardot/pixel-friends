@@ -58,6 +58,7 @@ body {
   display: block;
   width: 100vw;
   height: 100vh;
+  touch-action: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
@@ -630,6 +631,17 @@ input[type="range"] {
 
 .keycap--active kbd {
   color: var(--amber);
+}
+
+.keycap--eraser-active {
+  transform: translateY(1px);
+  background: #3b2025;
+  box-shadow: inset 0 3px 0 var(--accent), 0 2px 0 var(--ink);
+  color: #ff9982;
+}
+
+.keycap--eraser-active kbd {
+  color: #ff9982;
 }
 
 .keycap:disabled {

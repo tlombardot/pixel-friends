@@ -81,7 +81,48 @@
     return { allowed: true };
   }
 
+  /**
+   * Détermine si un joueur a le droit d'effacer (gommer) un pixel en (x, y).
+   */
+  function canErasePixel(user, x, y, currentPixel) {
+    const grid =
+      PixelWar.Storage && typeof PixelWar.Storage.getGridSize === 'function'
+        ? PixelWar.Storage.getGridSize()
+        : { width: Config.GRID_WIDTH, height: Config.GRID_HEIGHT };
+
+    if (
+      !Number.isInteger(x) ||
+      !Number.isInteger(y) ||
+      x < 0 ||
+      x >= grid.width ||
+      y < 0 ||
+      y >= grid.height
+    ) {
+      return { allowed: false, reason: 'Position hors de la toile.' };
+    }
+
+    if (!user) {
+      return { allowed: false, reason: 'Connectez-vous pour effacer un pixel.' };
+    }
+
+    if (!user.approved) {
+      return { allowed: false, reason: 'Votre compte est en attente de validation.' };
+    }
+
+    if (
+      !Config.RULES.allowOverwrite &&
+      currentPixel &&
+      currentPixel.author &&
+      currentPixel.author !== user.username
+    ) {
+      return { allowed: false, reason: 'La suppression des pixels d\'autres joueurs est désactivée.' };
+    }
+
+    return { allowed: true };
+  }
+
   PixelWar.Rules = {
-    canPlacePixel
+    canPlacePixel,
+    canErasePixel
   };
 })(window);

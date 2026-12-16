@@ -14,7 +14,8 @@
 
   let selectedColor = Config.PALETTE[6]; // Orange-rouge vif par défaut
   let lastHover = { x: null, y: null };
-  let lastLocalPlacement = { key: null, color: null, time: 0 };
+  const recentLocalActions = new Map();
+  let lastActionAt = 0;
   let toastTimer = null;
   let pendingConfirmKey = null;
   let pendingConfirmTimer = null;
@@ -45,6 +46,7 @@
     dom.activeColorHex = document.getElementById('active-color-hex');
     dom.palette = document.getElementById('palette');
     dom.btnPipette = document.getElementById('btn-pipette');
+    dom.btnEraser = document.getElementById('btn-eraser');
     dom.btnMask = document.getElementById('btn-mask');
     dom.btnGrid = document.getElementById('btn-grid');
     dom.btnCenter = document.getElementById('btn-center');
@@ -169,6 +171,8 @@
   function syncToolButtons() {
     const tool = Canvas.getTool();
     dom.btnPipette.classList.toggle('keycap--active', tool === 'pipette');
+    dom.btnEraser.classList.toggle('keycap--eraser-active', tool === 'eraser');
+    dom.btnEraser.setAttribute('aria-pressed', String(tool === 'eraser'));
     dom.btnMaskMove.classList.toggle('hw-btn--active', tool === 'move-mask');
     dom.btnMask.classList.toggle('keycap--active', !dom.maskPanel.classList.contains('hidden'));
   }
@@ -177,7 +181,7 @@
     selectedColor = color.toUpperCase();
     Canvas.setSelectedColor(selectedColor);
 
-    if (Canvas.getTool() === 'pipette' || Canvas.getTool() === 'move-mask') {
+    if (Canvas.getTool() === 'pipette' || Canvas.getTool() === 'move-mask' || Canvas.getTool() === 'eraser') {
       Canvas.setTool('draw');
       syncToolButtons();
     }
@@ -550,6 +554,16 @@
     showToast(`Toile agrandie en ${res.size.width}×${res.size.height} !`, 'success');
   }
 
+  function recordLocalAction(key, colorOrNull) {
+    const now = Date.now();
+    recentLocalActions.set(key, { color: colorOrNull, time: now });
+    if (recentLocalActions.size > 64) {
+      for (const [k, entry] of recentLocalActions.entries()) {
+        if (now - entry.time > 4000) recentLocalActions.delete(k);
+      }
+    }
+  }
+
   function handlePlacePixel(x, y) {
     const user = Storage.getCurrentUser();
     const existingPixel = Storage.getPixel(x, y);
@@ -560,14 +574,47 @@
       return false;
     }
 
-    lastLocalPlacement = {
-      key: `${x},${y}`,
-      color: selectedColor,
-      time: Date.now()
-    };
+    const now = Date.now();
+    if (now - lastActionAt < (Config.RULES.antiSpamMs || 0)) {
+      return false;
+    }
+    lastActionAt = now;
+
+    recordLocalAction(`${x},${y}`, selectedColor);
 
     Storage.savePixel(x, y, selectedColor, user.username);
-    Canvas.setPixel(x, y, selectedColor, true);
+    Canvas.setPixel(x, y, selectedColor, true, 'place');
+
+    if (lastHover.x === x && lastHover.y === y) {
+      updateHoverTooltip(x, y);
+    }
+    return true;
+  }
+
+  function handleErasePixel(x, y) {
+    const user = Storage.getCurrentUser();
+    const existingPixel = Storage.getPixel(x, y);
+    const verdict = Rules.canErasePixel(user, x, y, existingPixel);
+
+    if (!verdict.allowed) {
+      showToast(verdict.reason, 'warning');
+      return false;
+    }
+
+    if (!existingPixel) {
+      return false;
+    }
+
+    const now = Date.now();
+    if (now - lastActionAt < (Config.RULES.antiSpamMs || 0)) {
+      return false;
+    }
+    lastActionAt = now;
+
+    recordLocalAction(`${x},${y}`, null);
+
+    Storage.erasePixel(x, y);
+    Canvas.setPixel(x, y, Config.DEFAULT_COLOR, true, 'erase');
 
     if (lastHover.x === x && lastHover.y === y) {
       updateHoverTooltip(x, y);
@@ -584,6 +631,15 @@
     const nextTool = Canvas.getTool() === 'pipette' ? 'draw' : 'pipette';
     Canvas.setTool(nextTool);
     syncToolButtons();
+  }
+
+  function toggleEraser() {
+    const nextTool = Canvas.getTool() === 'eraser' ? 'draw' : 'eraser';
+    Canvas.setTool(nextTool);
+    syncToolButtons();
+    if (nextTool === 'eraser') {
+      showToast('Gomme activée : cliquez sur un pixel pour l\'effacer.', 'info');
+    }
   }
 
   function toggleMaskPanel() {
@@ -701,6 +757,7 @@
 
   function bindEvents() {
     dom.btnPipette.addEventListener('click', togglePipette);
+    dom.btnEraser.addEventListener('click', toggleEraser);
     dom.btnGrid.addEventListener('click', toggleGridUI);
     dom.btnCenter.addEventListener('click', () => {
       Canvas.centerView();
@@ -877,6 +934,7 @@
 
       const key = e.key.toLowerCase();
       if (key === 'i') togglePipette();
+      if (key === 'e') toggleEraser();
       if (key === 'g') toggleGridUI();
       if (key === 'r') Canvas.centerView();
       if (e.key === '+' || e.key === '=') Canvas.zoomBy(1.3);
@@ -900,6 +958,7 @@
 
     Canvas.init(dom.canvas, {
       onPlacePixel: handlePlacePixel,
+      onErasePixel: handleErasePixel,
       onPickColor: handlePickColor,
       onHoverCell: updateHoverTooltip,
       onMoveMask: (nx, ny) => Mask.setOptions({ x: nx, y: ny }),
@@ -913,13 +972,20 @@
     await Storage.init({
       onPixelUpdate: (x, y, pixel) => {
         const key = `${x},${y}`;
+        const nextColor = pixel ? pixel.color : null;
+        const recent = recentLocalActions.get(key);
         const isRecentEcho =
-          pixel &&
-          lastLocalPlacement.key === key &&
-          lastLocalPlacement.color === pixel.color &&
-          Date.now() - lastLocalPlacement.time < 3000;
+          recent &&
+          recent.color === nextColor &&
+          Date.now() - recent.time < 4000;
 
-        Canvas.setPixel(x, y, pixel ? pixel.color : Config.DEFAULT_COLOR, Boolean(pixel) && !isRecentEcho);
+        Canvas.setPixel(
+          x,
+          y,
+          pixel ? pixel.color : Config.DEFAULT_COLOR,
+          !isRecentEcho,
+          pixel ? 'place' : 'erase'
+        );
         if (lastHover.x === x && lastHover.y === y) {
           updateHoverTooltip(x, y);
         }

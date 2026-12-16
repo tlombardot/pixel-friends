@@ -26,6 +26,7 @@
     // Règles du jeu (V1 : illimité et écrasement autorisé)
     RULES: Object.freeze({
       cooldownMs: 0,
+      antiSpamMs: 120,
       allowOverwrite: true
     }),
 

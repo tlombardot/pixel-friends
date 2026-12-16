@@ -25,12 +25,14 @@
     viewportWidth: 0,
     viewportHeight: 0,
     showGrid: true,
-    tool: 'draw', // 'draw' | 'pipette' | 'move-mask'
+    tool: 'draw', // 'draw' | 'eraser' | 'pipette' | 'move-mask'
     selectedColor: Config.PALETTE[0],
     hoverX: null,
     hoverY: null,
     isPanning: false,
+    panPointerId: null,
     isMovingMask: false,
+    maskDragPointerId: null,
     maskDragStartGridX: 0,
     maskDragStartGridY: 0,
     maskOriginX: 0,
@@ -40,12 +42,15 @@
     panStartY: 0,
     panOriginX: 0,
     panOriginY: 0,
+    activePointers: new Set(),
+    pendingClick: null,
     animations: [],
     rafId: null
   };
 
   let callbacks = {
     onPlacePixel: () => false,
+    onErasePixel: () => false,
     onPickColor: () => {},
     onHoverCell: () => {},
     onMoveMask: () => {},
@@ -134,6 +139,8 @@
       canvasEl.style.cursor = 'move';
     } else if (state.tool === 'pipette') {
       canvasEl.style.cursor = 'copy';
+    } else if (state.tool === 'eraser') {
+      canvasEl.style.cursor = 'cell';
     } else {
       canvasEl.style.cursor = 'crosshair';
     }
@@ -255,6 +262,22 @@
 
       const cx = state.offsetX + (anim.x + 0.5) * state.scale;
       const cy = state.offsetY + (anim.y + 0.5) * state.scale;
+
+      if (anim.kind === 'erase') {
+        // Animation de gomme : carré corail qui se contracte sur la case effacée
+        const shrinkScale = 1.15 - 0.6 * (1 - Math.pow(1 - t, 2));
+        const ringSize = Math.max(2, state.scale * shrinkScale);
+        const alpha = 1 - t;
+
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 90, 54, ${alpha * 0.25})`;
+        ctx.fillRect(state.offsetX + anim.x * state.scale, state.offsetY + anim.y * state.scale, state.scale, state.scale);
+        ctx.strokeStyle = `rgba(255, 90, 54, ${alpha * 0.9})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - ringSize / 2, cy - ringSize / 2, ringSize, ringSize);
+        ctx.restore();
+        continue;
+      }
 
       // Rebond du bloc posé : 0.35 -> 1.28 -> 1.0
       let popScale;
@@ -379,7 +402,7 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(hx, hy, hs, hs);
 
-      ctx.strokeStyle = '#ffbe2e';
+      ctx.strokeStyle = state.tool === 'eraser' ? '#ff5a36' : '#ffbe2e';
       ctx.lineWidth = 1;
       ctx.strokeRect(hx + 1, hy + 1, Math.max(1, hs - 2), Math.max(1, hs - 2));
     }
@@ -406,34 +429,44 @@
       { passive: false }
     );
 
-    canvasEl.addEventListener('mousedown', (e) => {
+    canvasEl.addEventListener('pointerdown', (e) => {
+      state.activePointers.add(e.pointerId);
+      if (state.activePointers.size > 1 && state.pendingClick) {
+        state.pendingClick.canceled = true;
+      }
+
       const isRightOrMiddle = e.button === 2 || e.button === 1;
       const isSpacePan = e.button === 0 && state.spacePressed;
 
       if (isRightOrMiddle || isSpacePan) {
         e.preventDefault();
         state.isPanning = true;
+        state.panPointerId = e.pointerId;
         state.panStartX = e.clientX;
         state.panStartY = e.clientY;
         state.panOriginX = state.offsetX;
         state.panOriginY = state.offsetY;
+        state.pendingClick = null;
         updateCursor();
         return;
       }
 
-      if (e.button !== 0) return;
+      if (e.button !== 0 || !e.isPrimary) return;
 
       if (state.tool === 'move-mask' && PixelWar.Mask) {
         const maskState = PixelWar.Mask.getState();
         if (!maskState.active) return;
         const g = clientToGridFloat(e.clientX, e.clientY);
         state.isMovingMask = true;
+        state.maskDragPointerId = e.pointerId;
         state.maskDragStartGridX = g.x;
         state.maskDragStartGridY = g.y;
         state.maskOriginX = maskState.x;
         state.maskOriginY = maskState.y;
         return;
       }
+
+      if (state.activePointers.size > 1) return;
 
       const cell = updateHoverFromEvent(e);
       if (!cell) return;
@@ -443,19 +476,26 @@
         return;
       }
 
-      // Pose stricte 1 bloc par clic (aucun drag & paint)
-      callbacks.onPlacePixel(cell.x, cell.y);
+      // Enregistre l'appui sans écrire tout de suite : valide uniquement au relâchement propre sur la même case
+      state.pendingClick = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        cellX: cell.x,
+        cellY: cell.y,
+        canceled: false
+      };
     });
 
-    global.addEventListener('mousemove', (e) => {
-      if (state.isPanning) {
+    global.addEventListener('pointermove', (e) => {
+      if (state.isPanning && e.pointerId === state.panPointerId) {
         state.offsetX = state.panOriginX + (e.clientX - state.panStartX);
         state.offsetY = state.panOriginY + (e.clientY - state.panStartY);
         scheduleRender();
         return;
       }
 
-      if (state.isMovingMask) {
+      if (state.isMovingMask && e.pointerId === state.maskDragPointerId) {
         const g = clientToGridFloat(e.clientX, e.clientY);
         const dx = g.x - state.maskDragStartGridX;
         const dy = g.y - state.maskDragStartGridY;
@@ -463,15 +503,71 @@
         return;
       }
 
-      updateHoverFromEvent(e);
+      const cell = updateHoverFromEvent(e);
+      if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
+        const dist = Math.hypot(
+          e.clientX - state.pendingClick.startX,
+          e.clientY - state.pendingClick.startY
+        );
+        if (
+          dist > 6 ||
+          !cell ||
+          cell.x !== state.pendingClick.cellX ||
+          cell.y !== state.pendingClick.cellY
+        ) {
+          state.pendingClick.canceled = true;
+        }
+      }
     });
 
-    global.addEventListener('mouseup', () => {
-      if (state.isPanning) {
+    global.addEventListener('pointerup', (e) => {
+      state.activePointers.delete(e.pointerId);
+
+      if (state.isPanning && e.pointerId === state.panPointerId) {
         state.isPanning = false;
+        state.panPointerId = null;
         updateCursor();
       }
-      state.isMovingMask = false;
+      if (state.isMovingMask && e.pointerId === state.maskDragPointerId) {
+        state.isMovingMask = false;
+        state.maskDragPointerId = null;
+      }
+
+      if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
+        const click = state.pendingClick;
+        state.pendingClick = null;
+        const cell = screenToGrid(e.clientX, e.clientY);
+
+        if (
+          !click.canceled &&
+          state.activePointers.size === 0 &&
+          cell &&
+          cell.x === click.cellX &&
+          cell.y === click.cellY
+        ) {
+          if (state.tool === 'eraser') {
+            callbacks.onErasePixel(cell.x, cell.y);
+          } else if (state.tool === 'draw') {
+            callbacks.onPlacePixel(cell.x, cell.y);
+          }
+        }
+      }
+    });
+
+    global.addEventListener('pointercancel', (e) => {
+      state.activePointers.delete(e.pointerId);
+      if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
+        state.pendingClick = null;
+      }
+      if (state.isPanning && e.pointerId === state.panPointerId) {
+        state.isPanning = false;
+        state.panPointerId = null;
+        updateCursor();
+      }
+      if (state.isMovingMask && e.pointerId === state.maskDragPointerId) {
+        state.isMovingMask = false;
+        state.maskDragPointerId = null;
+      }
     });
 
     canvasEl.addEventListener('mouseleave', () => {
@@ -503,7 +599,11 @@
     global.addEventListener('blur', () => {
       state.spacePressed = false;
       state.isPanning = false;
+      state.panPointerId = null;
       state.isMovingMask = false;
+      state.maskDragPointerId = null;
+      state.activePointers.clear();
+      state.pendingClick = null;
       updateCursor();
     });
 
@@ -574,9 +674,9 @@
   }
 
   /**
-   * Met à jour un pixel sur le buffer hors-écran avec animation de pose optionnelle.
+   * Met à jour un pixel sur le buffer hors-écran avec animation de pose ou de gomme.
    */
-  function setPixel(x, y, color, animate = false) {
+  function setPixel(x, y, color, animate = false, kind = 'place') {
     if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) return;
     bufferCtx.fillStyle = color;
     bufferCtx.fillRect(x, y, 1, 1);
@@ -587,8 +687,9 @@
         x,
         y,
         color,
+        kind: kind === 'erase' ? 'erase' : 'place',
         startTime: global.performance.now(),
-        duration: 280
+        duration: kind === 'erase' ? 220 : 280
       });
     }
     scheduleRender();
@@ -632,11 +733,12 @@
   }
 
   function setTool(tool) {
-    if (tool === 'pipette' || tool === 'move-mask') {
+    if (tool === 'pipette' || tool === 'move-mask' || tool === 'eraser') {
       state.tool = tool;
     } else {
       state.tool = 'draw';
     }
+    state.pendingClick = null;
     updateCursor();
     scheduleRender();
   }

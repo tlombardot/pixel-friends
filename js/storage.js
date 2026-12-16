@@ -15,6 +15,7 @@
   let realtimeChannel = null;
   let canvasCache = {};
   let currentUser = null;
+  const cellWriteSeq = new Map();
   let gridSize = {
     width: Config.GRID_WIDTH,
     height: Config.GRID_HEIGHT
@@ -280,11 +281,18 @@
     return canvasCache[`${x},${y}`] || null;
   }
 
+  function nextCellSeq(key) {
+    const seq = (cellWriteSeq.get(key) || 0) + 1;
+    cellWriteSeq.set(key, seq);
+    return seq;
+  }
+
   /**
    * Met à jour optimistiquement le cache puis persiste sur Supabase (avec rollback si rejeté).
    */
   function savePixel(x, y, color, author) {
     const key = `${x},${y}`;
+    const seq = nextCellSeq(key);
     const prevPixel = canvasCache[key] ? { ...canvasCache[key] } : null;
     const nextColor = color.toUpperCase();
     const pixel = {
@@ -308,7 +316,7 @@
           { onConflict: 'x,y' }
         )
         .then(({ error }) => {
-          if (error) {
+          if (error && cellWriteSeq.get(key) === seq) {
             if (prevPixel) {
               canvasCache[key] = prevPixel;
             } else {
@@ -321,6 +329,29 @@
     }
 
     return pixel;
+  }
+
+  /**
+   * Supprime optimistiquement un pixel puis appelle le RPC erase_pixel côté serveur.
+   */
+  function erasePixel(x, y) {
+    const key = `${x},${y}`;
+    const seq = nextCellSeq(key);
+    const prevPixel = canvasCache[key] ? { ...canvasCache[key] } : null;
+    delete canvasCache[key];
+
+    const sb = getClient();
+    if (sb && currentUser) {
+      sb.rpc('erase_pixel', { p_x: x, p_y: y }).then(({ error }) => {
+        if (error && cellWriteSeq.get(key) === seq) {
+          if (prevPixel) {
+            canvasCache[key] = prevPixel;
+          }
+          callbacks.onPixelUpdate(x, y, prevPixel);
+          callbacks.onPixelError(error.message || 'Impossible d\'effacer le pixel.');
+        }
+      });
+    }
   }
 
   /**
@@ -490,6 +521,7 @@
     getCanvas,
     getPixel,
     savePixel,
+    erasePixel,
     resetCanvas,
     getUsers,
     createUser,
