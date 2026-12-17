@@ -19,7 +19,12 @@
   let forgeMode = 'forge'; // 'forge' | 'recipe'
   let forgeSlots = [];
   let collectionFilter = 'all';
+  let selectedCollectionId = null;
   let isOpeningCapsule = false;
+
+  // Boucle d'aperçu animé de l'effet équipé (active uniquement sur l'onglet Ma Carte)
+  let previewRafId = null;
+  let previewStartMs = 0;
 
   // État brouillon de l'éditeur "Ma Carte"
   let draftEffect = 'effect_classic';
@@ -72,6 +77,7 @@
     dom.collectionProgressFill = document.getElementById('collection-progress-fill');
     dom.collectionFilters = Array.from(document.querySelectorAll('[data-cos-cat]'));
     dom.collectionGrid = document.getElementById('collection-grid');
+    dom.collectionDetail = document.getElementById('collection-detail');
 
     // Éditeur Ma Carte
     dom.ownCardPreview = document.getElementById('own-card-preview');
@@ -80,6 +86,8 @@
     dom.cardBadgesPicker = document.getElementById('card-badges-picker');
     dom.cardFramePicker = document.getElementById('card-frame-picker');
     dom.cardEffectPicker = document.getElementById('card-effect-picker');
+    dom.btnReplayEffect = document.getElementById('btn-replay-effect');
+    dom.effectPreviewCanvas = document.getElementById('effect-preview-canvas');
     dom.toggleOtherEffects = document.getElementById('toggle-other-effects');
     dom.btnSaveCard = document.getElementById('btn-save-card');
 
@@ -145,6 +153,66 @@
     dom.modalTokens.textContent = `${tokens} jeton${tokens > 1 ? 's' : ''}`;
   }
 
+  function stopEffectPreview() {
+    if (previewRafId !== null) {
+      global.cancelAnimationFrame(previewRafId);
+      previewRafId = null;
+    }
+  }
+
+  function triggerEffectPreview() {
+    previewStartMs = global.performance.now();
+    if (previewRafId !== null) return;
+
+    const tick = (now) => {
+      if (
+        !dom.cosmeticsModal ||
+        dom.cosmeticsModal.classList.contains('hidden') ||
+        activeTab !== 'card' ||
+        !dom.effectPreviewCanvas
+      ) {
+        previewRafId = null;
+        return;
+      }
+
+      const canvas = dom.effectPreviewCanvas;
+      const pctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const cell = 14;
+      const elapsed = (now - previewStartMs) % 1250;
+      const duration = draftEffect === 'effect_classic' ? 260 : 460;
+
+      // Fond damier sombre type toile
+      pctx.clearRect(0, 0, w, h);
+      pctx.fillStyle = '#181620';
+      pctx.fillRect(0, 0, w, h);
+      pctx.fillStyle = '#1e1b28';
+      for (let gy = 0; gy < h; gy += 12) {
+        for (let gx = (gy / 12) % 2 === 0 ? 0 : 12; gx < w; gx += 24) {
+          pctx.fillRect(gx, gy, 12, 12);
+        }
+      }
+
+      const drawFn = PixelWar.Canvas && PixelWar.Canvas.drawEffectPreview;
+      if (elapsed < duration && typeof drawFn === 'function') {
+        drawFn(pctx, cx, cy, cell, '#ff5a36', draftEffect, elapsed / duration, 77);
+      } else {
+        pctx.fillStyle = '#ff5a36';
+        pctx.fillRect(Math.round(cx - cell / 2), Math.round(cy - cell / 2), cell, cell);
+        pctx.strokeStyle = '#0a090d';
+        pctx.lineWidth = 2;
+        pctx.strokeRect(Math.round(cx - cell / 2), Math.round(cy - cell / 2), cell, cell);
+      }
+
+      previewRafId = global.requestAnimationFrame(tick);
+    };
+
+    previewRafId = global.requestAnimationFrame(tick);
+  }
+
   function setTab(tab) {
     activeTab = tab;
     for (const [key, btn] of Object.entries(dom.tabs)) {
@@ -158,12 +226,17 @@
       view.classList.toggle('hidden', key !== tab);
     }
 
+    if (tab !== 'card') {
+      stopEffectPreview();
+    }
+
     if (tab === 'capsules') renderCapsulesView();
     else if (tab === 'forge') renderForgeView();
     else if (tab === 'collection') renderCollectionView();
     else if (tab === 'card') {
       if (!draftDirty) syncDraftFromOwn();
       renderCardEditorView();
+      triggerEffectPreview();
     }
   }
 
@@ -180,6 +253,7 @@
   }
 
   function closeAll() {
+    stopEffectPreview();
     if (dom.cosmeticsModal) dom.cosmeticsModal.classList.add('hidden');
     if (dom.profileCardModal) dom.profileCardModal.classList.add('hidden');
   }
@@ -210,10 +284,10 @@
     dom.btnOpenCapsule.disabled = isOpeningCapsule || tokens < 1;
     dom.btnOpenCapsule.textContent =
       isOpeningCapsule
-        ? 'Ouverture…'
+        ? 'Tirage…'
         : tokens > 0
-          ? `Lancer une capsule (${tokens} dispo)`
-          : 'Aucun jeton (0)';
+          ? `Tirer une capsule (${tokens})`
+          : 'Aucun jeton';
   }
 
   function renderItemResultCard(container, { itemId, isNew, count, mutated, recipeName }) {
@@ -227,7 +301,7 @@
 
     const spriteWrap = document.createElement('div');
     spriteWrap.className = 'reveal-card__sprite';
-    spriteWrap.appendChild(Catalog.createItemSVG(item.id, 44, false));
+    spriteWrap.appendChild(Catalog.createItemSVG(item.id, 48, false));
 
     const body = document.createElement('div');
     body.className = 'reveal-card__body';
@@ -250,12 +324,12 @@
     if (mutated) {
       const mutTag = document.createElement('span');
       mutTag.className = 'new-tag';
-      mutTag.textContent = 'MUTATION !';
+      mutTag.textContent = 'MUTATION';
       badgesRow.appendChild(mutTag);
     } else if (isNew) {
       const newTag = document.createElement('span');
       newTag.className = 'new-tag';
-      newTag.textContent = 'NOUVEAU !';
+      newTag.textContent = 'NOUVEAU';
       badgesRow.appendChild(newTag);
     } else if (count) {
       const cntTag = document.createElement('span');
@@ -266,7 +340,7 @@
 
     const title = document.createElement('strong');
     title.className = 'reveal-card__title';
-    title.textContent = recipeName ? `${item.name} (${recipeName})` : item.name;
+    title.textContent = recipeName ? `${item.name} · ${recipeName}` : item.name;
 
     const desc = document.createElement('p');
     desc.className = 'reveal-card__desc';
@@ -278,7 +352,7 @@
       const quickBtn = document.createElement('button');
       quickBtn.type = 'button';
       quickBtn.className = 'hw-btn hw-btn--sm';
-      quickBtn.textContent = 'Équiper maintenant';
+      quickBtn.textContent = 'Équiper';
       quickBtn.addEventListener('click', async () => {
         quickBtn.disabled = true;
         if (!draftDirty) syncDraftFromOwn();
@@ -296,7 +370,7 @@
           return;
         }
         onEquipEffectCallback(draftEffect);
-        quickBtn.textContent = 'Équipé !';
+        quickBtn.textContent = 'Équipé';
         notifyToast(`${item.name} équipé.`, 'success');
       });
       body.appendChild(quickBtn);
@@ -374,18 +448,25 @@
       dom.forgeHint.textContent = 'Teste 2 objets précis pour découvrir une création secrète. En cas d\'échec, rien n\'est perdu.';
     }
 
-    // Slots
+    // Slots avec séparateurs '+'
     dom.forgeSlots.innerHTML = '';
     for (let i = 0; i < maxSlots; i++) {
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'forge-op';
+        sep.textContent = '+';
+        sep.setAttribute('aria-hidden', 'true');
+        dom.forgeSlots.appendChild(sep);
+      }
       const slotBtn = document.createElement('button');
       slotBtn.type = 'button';
       slotBtn.className = 'forge-slot';
       const itemId = forgeSlots[i];
       if (itemId) {
         const item = Catalog.getItem(itemId);
-        slotBtn.classList.add('forge-slot--filled', `rarity-border--${item.rarity}`);
+        slotBtn.classList.add('forge-slot--filled', `rarity-bar--${item.rarity}`);
         slotBtn.title = `${item.name} — cliquer pour retirer`;
-        slotBtn.appendChild(Catalog.createItemSVG(itemId, 34, false));
+        slotBtn.appendChild(Catalog.createItemSVG(itemId, 32, false));
         slotBtn.addEventListener('click', () => {
           forgeSlots.splice(i, 1);
           renderForgeView();
@@ -403,14 +484,17 @@
     dom.btnRunFusion.textContent = isForge ? 'Forger (3 → 1)' : 'Tester la recette';
     dom.btnClearForge.disabled = forgeSlots.length === 0;
 
-    // Inventaire disponible pour la fusion
+    // Inventaire trié par rareté
     const own = Storage.getOwnCosmetics();
     const inv = own ? own.inventory : {};
     const available = getAvailableForgeCounts(inv);
     const lockedRarity = isForge && forgeSlots.length > 0 ? Catalog.getItem(forgeSlots[0]).rarity : null;
 
     dom.forgeInventory.innerHTML = '';
-    const ownedItems = Catalog.getCollectibleItems().filter((it) => (inv[it.id] || 0) > 0);
+    const ownedItems = Catalog.getCollectibleItems()
+      .filter((it) => (inv[it.id] || 0) > 0)
+      .sort((a, b) => Catalog.getRarityMeta(a.rarity).order - Catalog.getRarityMeta(b.rarity).order);
+
     if (ownedItems.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'muted-text';
@@ -425,10 +509,10 @@
 
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = `cos-item-btn rarity-border--${item.rarity}`;
+        card.className = `cos-item-btn rarity-bar--${item.rarity}`;
         card.title = `${item.name} (${Catalog.getRarityMeta(item.rarity).label})`;
         card.disabled = leftCount <= 0 || invalidRarity || forgeSlots.length >= maxSlots;
-        card.appendChild(Catalog.createItemSVG(item.id, 28, false));
+        card.appendChild(Catalog.createItemSVG(item.id, 32, false));
 
         const countEl = document.createElement('span');
         countEl.className = 'cos-item-btn__count';
@@ -457,22 +541,22 @@
         row.className = known ? 'recipe-row recipe-row--known' : 'recipe-row';
 
         if (known) {
-          const ingA = Catalog.createItemSVG(r.ingredients[0], 20, false);
+          const ingA = Catalog.createItemSVG(r.ingredients[0], 16, false);
           const plus = document.createElement('span');
           plus.className = 'muted-text';
           plus.textContent = '+';
-          const ingB = Catalog.createItemSVG(r.ingredients[1], 20, false);
+          const ingB = Catalog.createItemSVG(r.ingredients[1], 16, false);
           const arrow = document.createElement('span');
           arrow.className = 'muted-text';
           arrow.textContent = '→';
-          const resSvg = Catalog.createItemSVG(r.resultId, 22, false);
+          const resSvg = Catalog.createItemSVG(r.resultId, 24, false);
           const resItem = Catalog.getItem(r.resultId);
           const label = document.createElement('span');
           label.className = 'recipe-row__label';
           label.textContent = `${r.name} · ${resItem ? resItem.name : ''}`;
           row.append(ingA, plus, ingB, arrow, resSvg, label);
         } else {
-          const unkSvg = Catalog.createItemSVG(r.resultId, 20, true);
+          const unkSvg = Catalog.createItemSVG(r.resultId, 16, true);
           const label = document.createElement('span');
           label.className = 'recipe-row__label muted-text';
           label.textContent = `??? · ${r.hint}`;
@@ -516,6 +600,20 @@
   }
 
   // --- ONGLET COLLECTION ---
+  function renderCollectionDetail(inv) {
+    if (!dom.collectionDetail) return;
+    if (!selectedCollectionId || !(inv[selectedCollectionId] > 0)) {
+      dom.collectionDetail.classList.add('hidden');
+      dom.collectionDetail.innerHTML = '';
+      return;
+    }
+    renderItemResultCard(dom.collectionDetail, {
+      itemId: selectedCollectionId,
+      isNew: false,
+      count: inv[selectedCollectionId]
+    });
+  }
+
   function renderCollectionView() {
     if (!dom.collectionGrid) return;
     const own = Storage.getOwnCosmetics();
@@ -542,14 +640,15 @@
       const unlocked = count > 0;
       const rarityMeta = Catalog.getRarityMeta(item.rarity);
 
-      const card = document.createElement('div');
+      const card = document.createElement(unlocked ? 'button' : 'div');
+      if (unlocked) card.type = 'button';
       card.className = unlocked
-        ? `collection-card rarity-border--${item.rarity}`
+        ? `collection-card collection-card--unlocked rarity-top--${item.rarity}${selectedCollectionId === item.id ? ' collection-card--selected' : ''}`
         : 'collection-card collection-card--locked';
 
       const spriteBox = document.createElement('div');
       spriteBox.className = 'collection-card__sprite';
-      spriteBox.appendChild(Catalog.createItemSVG(item.id, 34, !unlocked));
+      spriteBox.appendChild(Catalog.createItemSVG(item.id, 48, !unlocked));
 
       const name = document.createElement('div');
       name.className = 'collection-card__name';
@@ -567,16 +666,99 @@
         cnt.className = 'mono-val';
         cnt.textContent = `×${count}`;
         meta.appendChild(cnt);
+        card.addEventListener('click', () => {
+          selectedCollectionId = selectedCollectionId === item.id ? null : item.id;
+          renderCollectionView();
+        });
       } else if (!item.gachaEligible) {
         const tag = document.createElement('span');
         tag.textContent = 'Fusion';
         meta.appendChild(tag);
       }
 
-      card.title = unlocked ? `${item.name} — ${item.desc}` : `Objet non découvert (${rarityMeta.label})`;
+      card.title = unlocked ? `${item.name} — ${item.desc}` : `Non découvert (${rarityMeta.label})`;
       card.append(spriteBox, name, meta);
       dom.collectionGrid.appendChild(card);
     }
+
+    renderCollectionDetail(inv);
+  }
+
+  function createFrameChrome(frameId) {
+    const chrome = document.createElement('div');
+    chrome.className = 'atelier-card__chrome';
+
+    if (frameId === 'frame_blueprint') {
+      const code = document.createElement('span');
+      code.className = 'atelier-chrome__stamp';
+      code.textContent = 'PLAN // REV.07';
+      const dims = document.createElement('span');
+      dims.className = 'atelier-chrome__stamp';
+      dims.textContent = 'ECH. 1:16';
+      chrome.append(code, dims);
+      return chrome;
+    }
+
+    if (frameId === 'frame_crt') {
+      const lbl = document.createElement('span');
+      lbl.className = 'atelier-chrome__stamp';
+      lbl.textContent = 'TTY-01 // 60Hz';
+      const led = document.createElement('span');
+      led.className = 'atelier-chrome__crt-led';
+      led.setAttribute('aria-hidden', 'true');
+      chrome.append(lbl, led);
+      return chrome;
+    }
+
+    if (frameId === 'frame_amber') {
+      const lbl = document.createElement('span');
+      lbl.className = 'atelier-chrome__stamp';
+      lbl.textContent = 'MOD. A-80';
+      const vu = document.createElement('span');
+      vu.className = 'atelier-chrome__vu';
+      vu.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 5; i++) {
+        const dot = document.createElement('i');
+        vu.appendChild(dot);
+      }
+      chrome.append(lbl, vu);
+      return chrome;
+    }
+
+    if (frameId === 'frame_neon') {
+      const lbl = document.createElement('span');
+      lbl.className = 'atelier-chrome__stamp';
+      lbl.textContent = 'DECK // CYBER';
+      const bar = document.createElement('span');
+      bar.className = 'atelier-chrome__neon-bars';
+      bar.setAttribute('aria-hidden', 'true');
+      chrome.append(lbl, bar);
+      return chrome;
+    }
+
+    if (frameId === 'frame_gold') {
+      const lbl = document.createElement('span');
+      lbl.className = 'atelier-chrome__stamp';
+      lbl.textContent = 'ÉDITION DORÉE';
+      const stars = document.createElement('span');
+      stars.className = 'atelier-chrome__stamp';
+      stars.textContent = '★ ★ ★';
+      chrome.append(lbl, stars);
+      return chrome;
+    }
+
+    if (frameId === 'frame_chroma') {
+      const lbl = document.createElement('span');
+      lbl.className = 'atelier-chrome__stamp';
+      lbl.textContent = 'SÉRIE PRISME';
+      const chip = document.createElement('span');
+      chip.className = 'atelier-chrome__holo-tag';
+      chip.textContent = 'HOLO';
+      chrome.append(lbl, chip);
+      return chrome;
+    }
+
+    return null;
   }
 
   // --- CARTE D'ATELIER PARTAGÉE (PREVIEW + PROFIL PUBLIC) ---
@@ -592,6 +774,9 @@
 
     const card = document.createElement('div');
     card.className = `atelier-card atelier-card--${frameId}`;
+
+    const chrome = createFrameChrome(frameId);
+    if (chrome) card.appendChild(chrome);
 
     const head = document.createElement('div');
     head.className = 'atelier-card__head';
@@ -626,7 +811,7 @@
       badgesWrap.appendChild(none);
     } else {
       badges.forEach((bid, idx) => {
-        const chip = Catalog.createBadgeChip(bid, idx === 0 ? 20 : 15);
+        const chip = Catalog.createBadgeChip(bid, idx === 0 ? 24 : 16);
         if (chip) {
           if (idx === 0) chip.classList.add('badge-chip--primary');
           badgesWrap.appendChild(chip);
@@ -636,7 +821,7 @@
 
     head.append(idBlock, badgesWrap);
 
-    // Étagère en bois/hardware 6 emplacements
+    // Étagère 6 emplacements
     const shelfWrap = document.createElement('div');
     shelfWrap.className = 'atelier-shelf';
     for (let i = 0; i < 6; i++) {
@@ -647,7 +832,7 @@
         const item = Catalog.getItem(itemId);
         if (item) {
           slot.title = `${item.name} (${Catalog.getRarityMeta(item.rarity).label})`;
-          slot.appendChild(Catalog.createItemSVG(item.id, 34, false));
+          slot.appendChild(Catalog.createItemSVG(item.id, 32, false));
         }
       }
       shelfWrap.appendChild(slot);
@@ -657,11 +842,11 @@
     footer.className = 'atelier-card__footer';
     const effSpan = document.createElement('span');
     effSpan.className = 'muted-text';
-    effSpan.textContent = `Effet de pose : ${effectItem ? effectItem.name : 'Classique'}`;
+    effSpan.textContent = `Effet : ${effectItem ? effectItem.name : 'Classique'}`;
     const frameItem = Catalog.getItem(frameId);
     const frameSpan = document.createElement('span');
     frameSpan.className = 'mono-val';
-    frameSpan.textContent = frameItem ? frameItem.name : 'Standard';
+    frameSpan.textContent = frameItem ? frameItem.name : 'Châssis Standard';
     footer.append(effSpan, frameSpan);
 
     card.append(head, shelfWrap, footer);
@@ -708,8 +893,8 @@
       if (i === selectedShelfSlot) slotBtn.classList.add('editor-slot--selected');
       const itemId = draftShelf[i];
       if (itemId) {
-        slotBtn.appendChild(Catalog.createItemSVG(itemId, 26, false));
-        slotBtn.title = `Emplacement ${i + 1} — cliquer pour sélectionner, double-cliquer pour vider`;
+        slotBtn.appendChild(Catalog.createItemSVG(itemId, 32, false));
+        slotBtn.title = `Emplacement ${i + 1} — cliquer pour sélectionner, re-cliquer pour vider`;
       } else {
         const num = document.createElement('span');
         num.className = 'muted-text';
@@ -744,10 +929,10 @@
         const left = shelfAvail[item.id] || 0;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `cos-item-btn rarity-border--${item.rarity}`;
+        btn.className = `cos-item-btn rarity-bar--${item.rarity}`;
         btn.disabled = left <= 0;
         btn.title = `${item.name} (cliquer pour placer dans l'emplacement ${selectedShelfSlot + 1})`;
-        btn.appendChild(Catalog.createItemSVG(item.id, 24, false));
+        btn.appendChild(Catalog.createItemSVG(item.id, 32, false));
         const cnt = document.createElement('span');
         cnt.className = 'cos-item-btn__count';
         cnt.textContent = `×${left}`;
@@ -780,14 +965,14 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = idx >= 0
-          ? `cos-item-btn cos-item-btn--equipped rarity-border--${item.rarity}`
-          : `cos-item-btn rarity-border--${item.rarity}`;
+          ? `cos-item-btn cos-item-btn--equipped rarity-bar--${item.rarity}`
+          : `cos-item-btn rarity-bar--${item.rarity}`;
         btn.title = idx === 0
           ? `${item.name} (Badge principal)`
           : idx > 0
             ? `${item.name} (Badge #${idx + 1})`
             : item.name;
-        btn.appendChild(Catalog.createItemSVG(item.id, 24, false));
+        btn.appendChild(Catalog.createItemSVG(item.id, 32, false));
         if (idx >= 0) {
           const ord = document.createElement('span');
           ord.className = 'cos-item-btn__count';
@@ -810,7 +995,7 @@
       }
     }
 
-    // Cadres
+    // Cadres (chips visuelles avec aperçu 16x16)
     const frames = Catalog.getAllItems().filter(
       (it) => it.category === 'frame' && (it.isDefault || (inv[it.id] || 0) > 0)
     );
@@ -818,8 +1003,11 @@
     for (const item of frames) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = draftFrame === item.id ? 'hw-btn hw-btn--sm hw-btn--active' : 'hw-btn hw-btn--sm';
-      btn.textContent = item.name;
+      btn.className = draftFrame === item.id ? 'cos-visual-chip cos-visual-chip--active' : 'cos-visual-chip';
+      btn.appendChild(Catalog.createItemSVG(item.id, 16, false));
+      const lbl = document.createElement('span');
+      lbl.textContent = item.name;
+      btn.appendChild(lbl);
       btn.addEventListener('click', () => {
         draftFrame = item.id;
         draftDirty = true;
@@ -828,7 +1016,7 @@
       dom.cardFramePicker.appendChild(btn);
     }
 
-    // Effets de pose
+    // Effets de pose (chips visuelles + déclenche aperçu temps réel)
     const effects = Catalog.getAllItems().filter(
       (it) => it.category === 'effect' && (it.isDefault || (inv[it.id] || 0) > 0)
     );
@@ -836,12 +1024,16 @@
     for (const item of effects) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = draftEffect === item.id ? 'hw-btn hw-btn--sm hw-btn--active' : 'hw-btn hw-btn--sm';
-      btn.textContent = item.name;
+      btn.className = draftEffect === item.id ? 'cos-visual-chip cos-visual-chip--active' : 'cos-visual-chip';
+      btn.appendChild(Catalog.createItemSVG(item.id, 16, false));
+      const lbl = document.createElement('span');
+      lbl.textContent = item.name;
+      btn.appendChild(lbl);
       btn.addEventListener('click', () => {
         draftEffect = item.id;
         draftDirty = true;
         renderCardEditorView();
+        triggerEffectPreview();
       });
       dom.cardEffectPicker.appendChild(btn);
     }
@@ -937,6 +1129,10 @@
         collectionFilter = btn.dataset.cosCat || 'all';
         renderCollectionView();
       });
+    }
+
+    if (dom.btnReplayEffect) {
+      dom.btnReplayEffect.addEventListener('click', triggerEffectPreview);
     }
 
     if (dom.toggleOtherEffects) {

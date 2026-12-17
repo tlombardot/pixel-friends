@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg-mat: #16151c;
   --chassis: #22202a;
   --well: #141219;
@@ -23,6 +24,40 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+/* Scrollbars hardware sombres (Firefox + Chromium/Safari) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #464158 #100e14;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #100e14;
+  border-left: 1px solid var(--ink);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #3b364a;
+  border: 1px solid var(--ink);
+  border-radius: 1px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #57506c;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--amber);
+}
+
+*::-webkit-scrollbar-corner {
+  background: #100e14;
 }
 
 html,
@@ -1789,10 +1824,23 @@ input:focus {
   }
 
   .capsule-machine,
-  .forge-bench {
+  .forge-bench,
+  .effect-editor-row {
     grid-template-columns: 1fr;
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .capsule-visual {
+    margin: 0 auto;
+  }
+
+  .effect-preview-box {
+    align-self: flex-start;
+  }
+
+  .collection-filters {
+    grid-template-columns: repeat(3, 1fr);
   }
 
   .tabs--4col {
@@ -1801,10 +1849,21 @@ input:focus {
 }
 
 /* --- Cosmétiques : Capsules, Établi, Collection & Carte d'Atelier --- */
+.modal-card--cosmetics {
+  max-width: 600px;
+  max-height: 92vh;
+}
+
 .cos-modal-title-group {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.cos-token-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .tabs--4col {
@@ -1851,7 +1910,7 @@ input:focus {
 .badge-chip--common { border-color: #9b95a8; }
 .badge-chip--rare { border-color: #51e9f4; }
 .badge-chip--epic { border-color: #c87cff; }
-.badge-chip--legendary { border-color: #ffbe2e; box-shadow: 0 0 6px rgba(255, 190, 46, 0.35); }
+.badge-chip--legendary { border-color: #ffbe2e; }
 
 .leaderboard-row--clickable {
   cursor: pointer;
@@ -1862,102 +1921,125 @@ input:focus {
   border-color: var(--amber);
 }
 
+/* Machine à capsules pixel-art */
 .capsule-machine {
   display: grid;
-  grid-template-columns: 96px 1fr;
+  grid-template-columns: 118px 1fr;
   gap: 14px;
   align-items: center;
   padding: 14px;
   background: var(--well);
   border: 2px solid var(--ink);
   border-radius: var(--radius);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
 .capsule-visual {
-  width: 78px;
-  height: 78px;
-  margin: 0 auto;
+  width: 116px;
+  padding: 6px 8px;
   display: flex;
-  flex-direction: column;
-  border: 3px solid var(--ink);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: var(--shadow-hard);
+  align-items: center;
+  justify-content: center;
+  background: #100f15;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 238, 0.06);
 }
 
-.capsule-visual__top {
-  flex: 1;
-  background: var(--accent);
+#capsule-crank {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-.capsule-visual__band {
-  height: 8px;
-  background: var(--ink);
+.capsule-visual--shaking #capsule-machine-svg {
+  animation: capsule-shake 0.16s steps(2, end) infinite;
 }
 
-.capsule-visual__bottom {
-  flex: 1;
-  background: #f3eee4;
-}
-
-.capsule-visual--shaking {
-  animation: capsule-shake 0.14s steps(2, end) infinite;
+.capsule-visual--shaking #capsule-crank {
+  animation: crank-turn 0.35s steps(4, end) infinite;
 }
 
 @keyframes capsule-shake {
-  0% { transform: translate(-2px, -1px) rotate(-4deg); }
-  50% { transform: translate(2px, 1px) rotate(4deg); }
-  100% { transform: translate(-2px, 0) rotate(-3deg); }
+  0% { transform: translate(-1px, 0); }
+  50% { transform: translate(1px, -1px); }
+  100% { transform: translate(0, 1px); }
+}
+
+@keyframes crank-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .capsule-machine__info {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
+.capsule-machine__top {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.capsule-rates {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+/* Carte de révélation / inspection */
 .reveal-card {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 10px 12px;
   background: #1a1822;
-  border: 2px solid var(--amber);
+  border: 2px solid var(--ink);
+  border-left: 4px solid var(--amber);
   border-radius: var(--radius);
   box-shadow: var(--shadow-hard);
-  animation: reveal-pop 0.22s ease-out;
+  animation: reveal-pop 0.18s steps(3, end);
 }
 
-.reveal-card--common { border-color: #9b95a8; }
-.reveal-card--rare { border-color: #51e9f4; }
-.reveal-card--epic { border-color: #c87cff; }
-.reveal-card--legendary { border-color: #ffbe2e; background: #261f12; }
+.reveal-card--common { border-left-color: #9b95a8; }
+.reveal-card--rare { border-left-color: #51e9f4; }
+.reveal-card--epic { border-left-color: #c87cff; }
+.reveal-card--legendary { border-left-color: #ffbe2e; background: #231c13; }
 .reveal-card--miss {
-  border-color: #5a546d;
+  border-left-color: #5a546d;
   color: var(--text-muted);
   font-size: 12px;
 }
 
 @keyframes reveal-pop {
-  from { transform: scale(0.95); opacity: 0.4; }
-  to { transform: scale(1); opacity: 1; }
+  from { transform: translateY(3px); opacity: 0.5; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 .reveal-card__sprite {
-  width: 60px;
-  height: 60px;
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--well);
+  background-color: #141219;
+  background-image: conic-gradient(#1b1824 90deg, #141219 90deg 180deg, #1b1824 180deg 270deg, #141219 270deg);
+  background-size: 16px 16px;
   border: 2px solid var(--ink);
-  border-radius: var(--radius);
+  border-radius: 2px;
   flex-shrink: 0;
 }
 
 .reveal-card__body {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 4px;
   min-width: 0;
 }
@@ -1997,10 +2079,15 @@ input:focus {
 .rarity-tag--legendary { background: #ffbe2e; color: #0a090d; }
 .new-tag { background: var(--mint); color: var(--ink); }
 
-.rarity-border--common { border-color: #6b657c !important; }
-.rarity-border--rare { border-color: #51e9f4 !important; }
-.rarity-border--epic { border-color: #c87cff !important; }
-.rarity-border--legendary { border-color: #ffbe2e !important; }
+.rarity-bar--common { border-bottom: 3px solid #6b657c !important; }
+.rarity-bar--rare { border-bottom: 3px solid #51e9f4 !important; }
+.rarity-bar--epic { border-bottom: 3px solid #c87cff !important; }
+.rarity-bar--legendary { border-bottom: 3px solid #ffbe2e !important; }
+
+.rarity-top--common { border-top: 3px solid #6b657c !important; }
+.rarity-top--rare { border-top: 3px solid #51e9f4 !important; }
+.rarity-top--epic { border-top: 3px solid #c87cff !important; }
+.rarity-top--legendary { border-top: 3px solid #ffbe2e !important; }
 
 /* Établi de fusion */
 .forge-bench {
@@ -2008,30 +2095,50 @@ input:focus {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px;
+  padding: 10px 12px;
   background: var(--well);
   border: 2px solid var(--ink);
   border-radius: var(--radius);
+}
+
+.forge-bench__inputs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .forge-slots,
 .editor-slots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.forge-op,
+.forge-arrow {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
 }
 
 .forge-slot,
 .editor-slot {
-  width: 50px;
-  height: 50px;
+  width: 48px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--chassis);
-  border: 2px dashed #554f69;
-  border-radius: var(--radius);
+  border: 2px dashed #4a445c;
+  border-radius: 2px;
   cursor: pointer;
+}
+
+.forge-slot--output {
+  background: #100f15;
+  border: 2px solid var(--ink);
+  cursor: default;
 }
 
 .forge-slot--filled,
@@ -2049,9 +2156,10 @@ input:focus {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
   gap: 6px;
-  max-height: 170px;
+  max-height: 196px;
   overflow-y: auto;
-  padding: 6px;
+  scrollbar-gutter: stable;
+  padding: 8px;
   background: var(--well);
   border: 2px solid var(--ink);
   border-radius: var(--radius);
@@ -2065,7 +2173,7 @@ input:focus {
   justify-content: center;
   background: var(--chassis);
   border: 2px solid var(--ink);
-  border-radius: var(--radius);
+  border-radius: 2px;
   cursor: pointer;
 }
 
@@ -2086,9 +2194,9 @@ input:focus {
 .cos-item-btn__count {
   position: absolute;
   right: 2px;
-  bottom: 1px;
+  bottom: 2px;
   padding: 0 3px;
-  background: rgba(10, 9, 13, 0.88);
+  background: rgba(10, 9, 13, 0.9);
   border-radius: 2px;
   font-family: var(--mono);
   font-size: 9px;
@@ -2100,8 +2208,13 @@ input:focus {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 165px;
+  max-height: 190px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 6px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
 }
 
 .recipe-row {
@@ -2109,9 +2222,9 @@ input:focus {
   align-items: center;
   gap: 7px;
   padding: 6px 8px;
-  background: var(--well);
+  background: var(--chassis);
   border: 1px solid var(--ink);
-  border-radius: var(--radius);
+  border-radius: 2px;
   font-size: 11px;
 }
 
@@ -2144,9 +2257,9 @@ input:focus {
 
 .collection-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 8px;
-  max-height: 310px;
+  max-height: 300px;
   overflow-y: auto;
   padding: 2px;
 }
@@ -2159,21 +2272,40 @@ input:focus {
   padding: 8px 6px;
   background: var(--well);
   border: 2px solid var(--ink);
-  border-radius: var(--radius);
+  border-radius: 2px;
+  color: inherit;
+  font: inherit;
   text-align: center;
 }
 
+.collection-card--unlocked {
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.collection-card--unlocked:hover {
+  background: #1d1a26;
+}
+
+.collection-card--selected {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+  background: #23202d;
+}
+
 .collection-card--locked {
-  opacity: 0.65;
+  opacity: 0.72;
 }
 
 .collection-card__sprite {
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--chassis);
+  background-color: #141219;
+  background-image: conic-gradient(#1b1824 90deg, #141219 90deg 180deg, #1b1824 180deg 270deg, #141219 270deg);
+  background-size: 14px 14px;
   border: 1px solid var(--ink);
   border-radius: 2px;
 }
@@ -2193,9 +2325,9 @@ input:focus {
   font-family: var(--mono);
 }
 
-/* Carte d'Atelier & Étagère */
+/* Éditeur Ma Carte & Sélecteurs visuels */
 .modal-card--profile {
-  max-width: 460px;
+  max-width: 470px;
 }
 
 .card-editor-section {
@@ -2208,6 +2340,79 @@ input:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  align-content: flex-start;
+}
+
+.cos-visual-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  background: var(--key);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cos-visual-chip:hover {
+  background: var(--key-hover);
+}
+
+.cos-visual-chip--active {
+  background: #362e23;
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.effect-editor-row {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.effect-preview-box {
+  position: relative;
+  width: 76px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #141219;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: var(--shadow-hard);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.effect-preview-box:hover {
+  border-color: var(--amber);
+}
+
+#effect-preview-canvas {
+  display: block;
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+}
+
+.effect-preview-box__label {
+  width: 100%;
+  padding: 2px 0;
+  background: var(--chassis);
+  border-top: 1px solid var(--ink);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  text-align: center;
 }
 
 .card-editor-footer {
@@ -2215,62 +2420,45 @@ input:focus {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 2px solid var(--well);
 }
 
+/* --- 7 Cadres de Carte d'Atelier (architectures distinctes) --- */
 .atelier-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  background: var(--well);
-  border: 3px solid var(--ink);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-hard);
+  background: #1a1822;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--shadow-hard);
+  overflow: hidden;
 }
 
-.atelier-card--frame_blueprint {
-  background: #13223f;
-  border-color: #51e9f4;
+.atelier-card__chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.atelier-card--frame_crt {
-  background: #0d1f16;
-  border-color: #3ee082;
-}
-
-.atelier-card--frame_amber {
-  background: #281e12;
-  border-color: #ffbe2e;
-}
-
-.atelier-card--frame_neon {
-  background: #191229;
-  border-color: #c87cff;
-  box-shadow: 0 0 0 2px #51e9f4, var(--shadow-hard);
-}
-
-.atelier-card--frame_gold {
-  background: #261d0f;
-  border-color: #ffd635;
-}
-
-.atelier-card--frame_chroma {
-  background: #181624;
-  border-color: #ff5a36;
-  animation: chroma-frame 3s linear infinite;
-}
-
-@keyframes chroma-frame {
-  0% { border-color: #ff5a36; }
-  25% { border-color: #ffbe2e; }
-  50% { border-color: #3ee082; }
-  75% { border-color: #51e9f4; }
-  100% { border-color: #ff5a36; }
+.atelier-chrome__stamp {
+  opacity: 0.85;
 }
 
 .atelier-card__head {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2281,6 +2469,7 @@ input:focus {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .atelier-card__name-row {
@@ -2298,14 +2487,17 @@ input:focus {
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
 }
 
 .atelier-shelf {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 6px;
   padding: 8px 8px 10px;
-  background: rgba(10, 9, 13, 0.45);
+  background: rgba(10, 9, 13, 0.5);
   border: 2px solid var(--ink);
   border-bottom: 5px solid #593b25;
   border-radius: 2px;
@@ -2322,9 +2514,264 @@ input:focus {
 }
 
 .atelier-card__footer {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
+}
+
+/* 1. Châssis Standard : vis aux 4 coins */
+.atelier-card--frame_default {
+  background-color: #1a1822;
+  background-image:
+    radial-gradient(circle at 7px 7px, #4e4960 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 7px) 7px, #4e4960 1.5px, transparent 2px),
+    radial-gradient(circle at 7px calc(100% - 7px), #4e4960 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #4e4960 1.5px, transparent 2px);
+}
+
+/* 2. Blueprint : quadrillage d'architecte, repères +, cartouche cyanotype */
+.atelier-card--frame_blueprint {
+  background-color: #0d2244;
+  background-image:
+    linear-gradient(rgba(81, 233, 244, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(81, 233, 244, 0.12) 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 2px solid #51e9f4;
+  box-shadow: inset 0 0 0 3px #0d2244, inset 0 0 0 4px rgba(81, 233, 244, 0.45), var(--shadow-hard);
+}
+
+.atelier-card--frame_blueprint .atelier-card__chrome {
+  color: #7eeeff;
+  border-bottom-color: rgba(81, 233, 244, 0.35);
+}
+
+.atelier-card--frame_blueprint .atelier-shelf {
+  background: rgba(8, 22, 48, 0.72);
+  border-color: rgba(81, 233, 244, 0.6);
+  border-bottom: 3px dashed #51e9f4;
+}
+
+.atelier-card--frame_blueprint .atelier-shelf__slot {
+  border-color: rgba(81, 233, 244, 0.25);
+}
+
+/* 3. Moniteur CRT : gros carénage plastique, scanlines phosphore vert, LED témoin */
+.atelier-card--frame_crt {
+  padding: 16px;
+  background-color: #07170e;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(62, 224, 130, 0.06) 0px,
+      rgba(62, 224, 130, 0.06) 1px,
+      rgba(0, 0, 0, 0.38) 2px,
+      rgba(0, 0, 0, 0.38) 4px
+    );
+  border: 2px solid var(--ink);
+  box-shadow:
+    inset 0 0 0 6px #3a3d34,
+    inset 0 0 0 8px #0a090d,
+    inset 0 0 26px rgba(62, 224, 130, 0.16),
+    var(--shadow-hard);
+}
+
+.atelier-card--frame_crt .atelier-card__chrome {
+  color: #3ee082;
+  border-bottom-color: rgba(62, 224, 130, 0.28);
+}
+
+.atelier-chrome__crt-led {
+  width: 8px;
+  height: 8px;
+  background: #3ee082;
+  border: 1px solid #0a090d;
+  box-shadow: 0 0 6px #3ee082;
+}
+
+.atelier-card--frame_crt .atelier-card__username {
+  color: #9bfac2;
+  font-family: var(--mono);
+}
+
+.atelier-card--frame_crt .atelier-shelf {
+  background: rgba(5, 18, 10, 0.85);
+  border-color: #1c5934;
+  border-bottom: 4px solid #2b6e44;
+}
+
+.atelier-card--frame_crt .atelier-shelf__slot {
+  border-color: rgba(62, 224, 130, 0.22);
+}
+
+/* 4. Ambre Studio : joues bois noyer latérales + façade bronze + vumètre 5 LED */
+.atelier-card--frame_amber {
+  background: #1f1913;
+  border: 2px solid var(--ink);
+  border-left: 10px solid #6b4124;
+  border-right: 10px solid #6b4124;
+  box-shadow:
+    inset 2px 0 0 #8c5832,
+    inset -2px 0 0 #422512,
+    inset 0 1px 0 rgba(255, 190, 46, 0.18),
+    var(--shadow-hard);
+}
+
+.atelier-card--frame_amber .atelier-card__chrome {
+  color: #ffbe2e;
+  border-bottom-color: rgba(255, 190, 46, 0.28);
+}
+
+.atelier-chrome__vu {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.atelier-chrome__vu i {
+  display: block;
+  width: 6px;
+  height: 5px;
+  background: #3ee082;
+  border: 1px solid #0a090d;
+}
+
+.atelier-chrome__vu i:nth-child(4) { background: #ffbe2e; }
+.atelier-chrome__vu i:nth-child(5) { background: #ff5a36; }
+
+.atelier-card--frame_amber .atelier-shelf {
+  background: #14100b;
+  border-color: #4d3720;
+  border-bottom: 5px solid #8c5832;
+}
+
+/* 5. Néon Cyber : équerres asymétriques cyan haut-gauche & magenta bas-droite */
+.atelier-card--frame_neon {
+  background-color: #110c1d;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.02) 0 2px,
+    transparent 2px 8px
+  );
+  border: 2px solid #2d214a;
+  box-shadow: var(--shadow-hard);
+}
+
+.atelier-card--frame_neon::before,
+.atelier-card--frame_neon::after {
+  content: "";
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+}
+
+.atelier-card--frame_neon::before {
+  top: 0;
+  left: 0;
+  border-top: 4px solid #51e9f4;
+  border-left: 4px solid #51e9f4;
+}
+
+.atelier-card--frame_neon::after {
+  right: 0;
+  bottom: 0;
+  border-right: 4px solid #e040fb;
+  border-bottom: 4px solid #e040fb;
+}
+
+.atelier-card--frame_neon .atelier-card__chrome {
+  color: #51e9f4;
+  border-bottom-color: rgba(224, 64, 251, 0.38);
+}
+
+.atelier-chrome__neon-bars {
+  width: 36px;
+  height: 5px;
+  background: linear-gradient(90deg, #51e9f4 0 50%, #e040fb 50% 100%);
+  border: 1px solid #0a090d;
+}
+
+.atelier-card--frame_neon .atelier-shelf {
+  background: rgba(9, 6, 16, 0.78);
+  border-color: #51e9f4;
+  border-bottom: 4px solid #e040fb;
+}
+
+/* 6. Or Massif : moulure biseautée dorée & fond velours espresso */
+.atelier-card--frame_gold {
+  padding: 14px;
+  background-color: #211510;
+  background-image: radial-gradient(rgba(255, 214, 53, 0.08) 1px, transparent 1px);
+  background-size: 8px 8px;
+  border: 3px solid #d99b1e;
+  box-shadow:
+    inset 0 0 0 2px #fff2a8,
+    inset 0 0 0 5px #7a4d09,
+    var(--shadow-hard);
+}
+
+.atelier-card--frame_gold .atelier-card__chrome {
+  color: #ffd635;
+  border-bottom-color: rgba(255, 214, 53, 0.38);
+}
+
+.atelier-card--frame_gold .atelier-shelf {
+  background: rgba(22, 13, 8, 0.85);
+  border-color: #8f5e0c;
+  border-bottom: 5px solid #d99b1e;
+}
+
+/* 7. Chromatique : plaque collectionneur sombre + reflet holographique diagonal lent */
+.atelier-card--frame_chroma {
+  background: #12111b;
+  border: 2px solid #d4d7d9;
+  box-shadow:
+    inset 0 0 0 2px #12111b,
+    inset 0 0 0 4px #4f4b63,
+    var(--shadow-hard);
+}
+
+.atelier-card--frame_chroma::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    125deg,
+    transparent 20%,
+    rgba(81, 233, 244, 0.09) 34%,
+    rgba(200, 124, 255, 0.09) 44%,
+    rgba(255, 190, 46, 0.09) 54%,
+    transparent 68%
+  );
+  background-size: 220% 220%;
+  animation: holo-sheen 6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes holo-sheen {
+  0%, 100% { background-position: 0% 0%; }
+  50% { background-position: 100% 100%; }
+}
+
+.atelier-card--frame_chroma .atelier-card__chrome {
+  color: #e6e2d8;
+  border-bottom-color: rgba(212, 215, 217, 0.28);
+}
+
+.atelier-chrome__holo-tag {
+  padding: 1px 5px;
+  color: #0a090d;
+  background: linear-gradient(90deg, #51e9f4, #ffbe2e, #c87cff);
+  border: 1px solid #0a090d;
+  border-radius: 2px;
+}
+
+.atelier-card--frame_chroma .atelier-shelf {
+  background: rgba(14, 13, 22, 0.85);
+  border-color: #4f4b63;
+  border-bottom: 4px solid #51e9f4;
 }

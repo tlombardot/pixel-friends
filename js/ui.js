@@ -571,7 +571,7 @@
       const cos = Storage.getPlayerCosmeticsByUsername(pixel.author);
       const primaryBadgeId = cos && Array.isArray(cos.equipped_badges) ? cos.equipped_badges[0] : null;
       if (primaryBadgeId && CosmeticsCatalog) {
-        const chip = CosmeticsCatalog.createBadgeChip(primaryBadgeId, 12);
+        const chip = CosmeticsCatalog.createBadgeChip(primaryBadgeId, 16);
         if (chip) dom.hoverAuthor.appendChild(chip);
       }
       const txt = document.createElement('span');
@@ -2224,7 +2224,7 @@
       const pCos = Storage.getPlayerCosmeticsById(entry.user_id);
       if (pCos && Array.isArray(pCos.equipped_badges) && CosmeticsCatalog) {
         for (const bid of pCos.equipped_badges.slice(0, 3)) {
-          const chip = CosmeticsCatalog.createBadgeChip(bid, 12);
+          const chip = CosmeticsCatalog.createBadgeChip(bid, 16);
           if (chip) player.appendChild(chip);
         }
       }

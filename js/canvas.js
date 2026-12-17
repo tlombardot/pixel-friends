@@ -320,6 +320,353 @@
     }
   }
 
+  function seededRand(seed, index) {
+    let h = (seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function drawPoppedPixel(targetCtx, cx, cy, scale, color, t) {
+    let popScale;
+    if (t < 0.32) {
+      const p = t / 0.32;
+      const ease = 1 - Math.pow(1 - p, 2);
+      popScale = 0.4 + 0.86 * ease;
+    } else {
+      const p = (t - 0.32) / 0.68;
+      const ease = 1 - Math.pow(1 - p, 3);
+      popScale = 1.26 - 0.26 * ease;
+    }
+
+    const size = Math.max(2, Math.round(scale * popScale));
+    const x = Math.round(cx - size / 2);
+    const y = Math.round(cy - size / 2);
+
+    targetCtx.fillStyle = color;
+    targetCtx.fillRect(x, y, size, size);
+
+    if (t < 0.28) {
+      targetCtx.fillStyle = `rgba(255, 255, 255, ${(1 - t / 0.28) * 0.4})`;
+      targetCtx.fillRect(x, y, size, size);
+    }
+
+    targetCtx.strokeStyle = '#0a090d';
+    targetCtx.lineWidth = 2;
+    targetCtx.strokeRect(x, y, size, size);
+  }
+
+  function drawNotchedPixelBubble(targetCtx, bx, by, radius, alpha, color) {
+    const r = Math.max(2, Math.round(radius));
+    const px = Math.round(bx);
+    const py = Math.round(by);
+    targetCtx.fillStyle = color;
+    targetCtx.globalAlpha = alpha;
+    // Bords haut/bas/gauche/droite sans les coins (style anneau pixel art)
+    targetCtx.fillRect(px - r + 1, py - r, Math.max(1, r * 2 - 2), 1);
+    targetCtx.fillRect(px - r + 1, py + r - 1, Math.max(1, r * 2 - 2), 1);
+    targetCtx.fillRect(px - r, py - r + 1, 1, Math.max(1, r * 2 - 2));
+    targetCtx.fillRect(px + r - 1, py - r + 1, 1, Math.max(1, r * 2 - 2));
+    // Reflet blanc en haut à gauche
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.fillRect(px - r + 1, py - r + 1, 1, 1);
+  }
+
+  function drawPixelSparkleCross(targetCtx, sx, sy, arm, color, alpha) {
+    const px = Math.round(sx);
+    const py = Math.round(sy);
+    const a = Math.max(1, Math.round(arm));
+    targetCtx.globalAlpha = alpha;
+    targetCtx.fillStyle = color;
+    targetCtx.fillRect(px - a, py, a * 2 + 1, 1);
+    targetCtx.fillRect(px, py - a, 1, a * 2 + 1);
+  }
+
+  function drawCosmeticEffect(targetCtx, cx, cy, scale, color, effectId, t, seed = 1) {
+    const eff = effectId || 'effect_classic';
+    const u = Math.min(8, Math.max(2, Math.round(scale * 0.22)));
+    const alpha = Math.max(0, 1 - t);
+
+    targetCtx.save();
+
+    if (eff === 'effect_classic') {
+      const ringSize = Math.max(3, Math.round(scale * (1 + 0.85 * (1 - Math.pow(1 - t, 2)))));
+      targetCtx.strokeStyle = `rgba(255, 190, 46, ${(alpha * 0.85).toFixed(2)})`;
+      targetCtx.lineWidth = 2;
+      targetCtx.strokeRect(
+        Math.round(cx - ringSize / 2),
+        Math.round(cy - ringSize / 2),
+        ringSize,
+        ringSize
+      );
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_sparks') {
+      // Flash chaud initial sur l'impact
+      if (t < 0.16) {
+        const fArm = Math.round(scale * (0.75 + t * 2));
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.fillRect(Math.round(cx - fArm), Math.round(cy - 1), fArm * 2, 2);
+        targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - fArm), 2, fArm * 2);
+      }
+      // 10 escarbilles avec gravité réelle et refroidissement blanc -> jaune -> corail -> braise
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2 + (seededRand(seed, i) - 0.5) * 0.45;
+        const speed = scale * (1.2 + seededRand(seed, 20 + i) * 1.9);
+        const life = Math.min(1, t / (0.65 + seededRand(seed, 40 + i) * 0.35));
+        if (life >= 1) continue;
+        const gx = Math.round(cx + Math.cos(ang) * speed * life);
+        const gy = Math.round(cy + Math.sin(ang) * speed * life + scale * 2.1 * life * life);
+        const prevX = Math.round(cx + Math.cos(ang) * speed * Math.max(0, life - 0.08));
+        const prevY = Math.round(cy + Math.sin(ang) * speed * Math.max(0, life - 0.08) + scale * 2.1 * Math.max(0, life - 0.08) * Math.max(0, life - 0.08));
+
+        const cool = life < 0.2 ? '#ffffff' : life < 0.48 ? '#ffd635' : life < 0.78 ? '#ff5a36' : '#8f2514';
+        targetCtx.globalAlpha = Math.max(0, 1 - life * 0.85);
+        targetCtx.fillStyle = cool;
+        targetCtx.fillRect(prevX, prevY, u, u);
+        targetCtx.fillRect(gx, gy, u, u);
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_bubbles') {
+      for (let i = 0; i < 6; i++) {
+        const delay = i * 0.06;
+        const localT = (t - delay) / (0.86 - delay * 0.4);
+        if (localT <= 0 || localT >= 1.15) continue;
+
+        const baseOff = (seededRand(seed, i) - 0.5) * scale * 1.7;
+        const wobble = Math.sin(localT * Math.PI * 2 + i) * Math.max(1, scale * 0.16);
+        const rise = scale * (0.45 + Math.min(1, localT) * (1.8 + seededRand(seed, 10 + i) * 1.2));
+        const bx = cx + baseOff + wobble;
+        const by = cy - rise;
+        const radius = Math.max(2, Math.round(scale * (0.18 + (i % 3) * 0.07)));
+
+        if (localT < 0.88) {
+          drawNotchedPixelBubble(targetCtx, bx, by, radius, 0.92, i % 2 === 0 ? '#51e9f4' : '#8beeff');
+        } else {
+          // Éclatement net en 4 gouttelettes cardinales
+          const popD = radius + (localT - 0.88) * scale * 1.5;
+          const pAlpha = Math.max(0, 1 - (localT - 0.88) / 0.27);
+          targetCtx.globalAlpha = pAlpha;
+          targetCtx.fillStyle = '#d4fbff';
+          const pSize = Math.max(1, Math.round(u * 0.7));
+          targetCtx.fillRect(Math.round(bx - popD), Math.round(by), pSize, pSize);
+          targetCtx.fillRect(Math.round(bx + popD), Math.round(by), pSize, pSize);
+          targetCtx.fillRect(Math.round(bx), Math.round(by - popD), pSize, pSize);
+          targetCtx.fillRect(Math.round(bx), Math.round(by + popD), pSize, pSize);
+        }
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_neon_wave') {
+      const stepT = Math.floor(t * 10) / 10;
+      const rCyan = Math.round(scale * (0.95 + t * 1.85));
+      const cAlpha = Math.max(0, 1 - stepT);
+      targetCtx.strokeStyle = `rgba(81, 233, 244, ${cAlpha.toFixed(2)})`;
+      targetCtx.lineWidth = 2;
+      targetCtx.strokeRect(Math.round(cx - rCyan / 2), Math.round(cy - rCyan / 2), rCyan, rCyan);
+
+      if (t > 0.14) {
+        const rMag = Math.round(scale * (0.85 + (t - 0.14) * 1.75));
+        const mAlpha = Math.max(0, 1 - (t - 0.14) / 0.86);
+        targetCtx.strokeStyle = `rgba(217, 70, 239, ${mAlpha.toFixed(2)})`;
+        targetCtx.strokeRect(Math.round(cx - rMag / 2), Math.round(cy - rMag / 2), rMag, rMag);
+      }
+
+      // 4 équerres de visée aux coins qui s'écartent
+      const cDist = Math.round(scale * (0.65 + t * 1.15));
+      const arm = Math.max(3, Math.round(scale * 0.32));
+      const thick = Math.max(2, Math.round(u * 0.75));
+      targetCtx.globalAlpha = alpha;
+      targetCtx.fillStyle = '#ffffff';
+      const signs = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+      for (const [sx, sy] of signs) {
+        const ex = Math.round(cx + sx * cDist);
+        const ey = Math.round(cy + sy * cDist);
+        targetCtx.fillRect(sx < 0 ? ex : ex - arm, sy < 0 ? ey : ey - thick, arm, thick);
+        targetCtx.fillRect(sx < 0 ? ex : ex - thick, sy < 0 ? ey : ey - arm, thick, arm);
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_confetti') {
+      const palette = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#e066ff', '#f3eee4'];
+      for (let i = 0; i < 12; i++) {
+        const vx = (seededRand(seed, i) - 0.5) * scale * 3.1;
+        const vy = -scale * (1.2 + seededRand(seed, 30 + i) * 1.9);
+        const drag = 1 - t * 0.35;
+        const px = Math.round(cx + vx * t * drag);
+        const py = Math.round(cy + vy * t + scale * 2.8 * t * t);
+        const flip = Math.floor(t * 9 + i) % 2 === 0;
+        const cw = flip ? Math.max(2, Math.round(u * 1.35)) : Math.max(2, Math.round(u * 0.8));
+        const ch = flip ? Math.max(2, Math.round(u * 0.8)) : Math.max(2, Math.round(u * 1.35));
+
+        targetCtx.globalAlpha = Math.min(1, alpha * 1.25);
+        targetCtx.fillStyle = palette[i % palette.length];
+        targetCtx.fillRect(px - Math.floor(cw / 2), py - Math.floor(ch / 2), cw, ch);
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_gold_star') {
+      // Étoile RPG 16-bit : pic rapide vers 0.32 puis rétraction nette
+      const flare = t < 0.32 ? (t / 0.32) : Math.max(0, 1 - (t - 0.32) / 0.68);
+      const longArm = Math.round(scale * (0.45 + flare * 1.45));
+      const thick = Math.max(2, Math.round(u * 0.85));
+
+      targetCtx.globalAlpha = Math.min(1, flare * 1.2);
+      targetCtx.fillStyle = '#ffd635';
+      targetCtx.fillRect(Math.round(cx - longArm), Math.round(cy - thick / 2), longArm * 2, thick);
+      targetCtx.fillRect(Math.round(cx - thick / 2), Math.round(cy - longArm), thick, longArm * 2);
+
+      // Cœur blanc incandescent
+      const coreArm = Math.max(2, Math.round(longArm * 0.45));
+      targetCtx.fillStyle = '#fff8b8';
+      targetCtx.fillRect(Math.round(cx - coreArm), Math.round(cy - 1), coreArm * 2, 2);
+      targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - coreArm), 2, coreArm * 2);
+
+      // 4 petites croix satellites décalées
+      const satCoords = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+      satCoords.forEach(([sx, sy], idx) => {
+        const lt = (t - idx * 0.08) / 0.65;
+        if (lt <= 0 || lt >= 1) return;
+        const sFlare = lt < 0.4 ? lt / 0.4 : 1 - (lt - 0.4) / 0.6;
+        const d = scale * (0.72 + idx * 0.08);
+        drawPixelSparkleCross(
+          targetCtx,
+          cx + sx * d,
+          cy + sy * d,
+          Math.max(1, Math.round(u * 0.7 * sFlare)),
+          '#fff8b8',
+          sFlare
+        );
+      });
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_pixel_burst') {
+      if (t < 0.14) {
+        const fSize = Math.round(scale * 1.35);
+        targetCtx.fillStyle = 'rgba(255, 248, 184, 0.75)';
+        targetCtx.fillRect(Math.round(cx - fSize / 2), Math.round(cy - fSize / 2), fSize, fSize);
+      }
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + seededRand(seed, i) * 0.35;
+        const spd = scale * (0.95 + seededRand(seed, 50 + i) * 1.45);
+        const drag = 1 - t * 0.32;
+        const px = Math.round(cx + Math.cos(a) * spd * t * drag);
+        const py = Math.round(cy + Math.sin(a) * spd * t * drag + scale * 0.85 * t * t);
+        const sz = i % 3 === 0 ? Math.max(2, Math.round(u * 1.25)) : u;
+
+        targetCtx.globalAlpha = Math.max(0, 1 - t * 0.9);
+        targetCtx.fillStyle = '#0a090d';
+        targetCtx.fillRect(px - Math.floor(sz / 2) + 1, py - Math.floor(sz / 2) + 1, sz, sz);
+        targetCtx.fillStyle = i % 4 === 0 ? '#ffbe2e' : (color || '#ff5a36');
+        targetCtx.fillRect(px - Math.floor(sz / 2), py - Math.floor(sz / 2), sz, sz);
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_glitch') {
+      const step = Math.floor(t * 9);
+      const active = step < 7;
+      if (!active) {
+        targetCtx.restore();
+        return;
+      }
+
+      const sliceH = Math.max(2, Math.round(scale / 3));
+      const bw = Math.max(4, Math.round(scale * 1.05));
+      for (let row = 0; row < 3; row++) {
+        const dir = ((step + row) % 2 === 0 ? 1 : -1) * (1 + (step % 2));
+        const shift = Math.round(dir * Math.max(2, scale * 0.32));
+        const ry = Math.round(cy - scale / 2 + row * sliceH);
+        targetCtx.globalAlpha = 0.82 * alpha;
+        targetCtx.fillStyle = '#00f0ff';
+        targetCtx.fillRect(Math.round(cx - bw / 2 - shift), ry, bw, sliceH);
+        targetCtx.fillStyle = '#ff2e54';
+        targetCtx.fillRect(Math.round(cx - bw / 2 + shift), ry, bw, sliceH);
+      }
+      // 3 artefacts pixel isolés qui clignotent autour
+      for (let k = 0; k < 3; k++) {
+        const ax = Math.round(cx + (seededRand(seed, step * 7 + k) - 0.5) * scale * 2.4);
+        const ay = Math.round(cy + (seededRand(seed, step * 11 + k) - 0.5) * scale * 2.2);
+        targetCtx.globalAlpha = 0.9 * alpha;
+        targetCtx.fillStyle = k === 0 ? '#ffffff' : k === 1 ? '#00f0ff' : '#ff2e54';
+        targetCtx.fillRect(ax, ay, Math.max(2, Math.round(u * 1.4)), Math.max(1, Math.round(u * 0.65)));
+      }
+      targetCtx.restore();
+      return;
+    }
+
+    if (eff === 'effect_chroma_nova') {
+      const spectrum = ['#ff5a36', '#ffbe2e', '#3ee082', '#51e9f4', '#a855f7', '#ff5a36', '#ffbe2e', '#51e9f4'];
+      // Éclat losange central initial
+      if (t < 0.22) {
+        const dSize = Math.round(scale * (0.8 + t * 2.2));
+        targetCtx.globalAlpha = 1 - t / 0.22;
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.fillRect(Math.round(cx - dSize), Math.round(cy - 1), dSize * 2, 2);
+        targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - dSize), 2, dSize * 2);
+      }
+      // 8 rayons spectraux ordonnés + traînée arrière
+      const rNow = scale * (0.45 + t * 1.9);
+      const rTrail = scale * (0.45 + Math.max(0, t - 0.14) * 1.9);
+      const rot = t * (Math.PI * 0.65);
+      for (let i = 0; i < 8; i++) {
+        const a = rot + (i * Math.PI) / 4;
+        const col = spectrum[i];
+        targetCtx.globalAlpha = alpha * 0.45;
+        targetCtx.fillStyle = col;
+        targetCtx.fillRect(
+          Math.round(cx + Math.cos(a) * rTrail - u / 2),
+          Math.round(cy + Math.sin(a) * rTrail - u / 2),
+          u,
+          u
+        );
+        targetCtx.globalAlpha = alpha;
+        targetCtx.fillRect(
+          Math.round(cx + Math.cos(a) * rNow - u / 2),
+          Math.round(cy + Math.sin(a) * rNow - u / 2),
+          u,
+          u
+        );
+      }
+      // Poussière scintillante en fin de vie
+      if (t > 0.35) {
+        for (let k = 0; k < 4; k++) {
+          const ka = (k * Math.PI) / 2 + Math.PI / 4;
+          const kd = scale * (0.7 + t * 1.2);
+          drawPixelSparkleCross(
+            targetCtx,
+            cx + Math.cos(ka) * kd,
+            cy + Math.sin(ka) * kd,
+            Math.max(1, Math.round(u * 0.6 * alpha)),
+            '#ffffff',
+            alpha * 0.85
+          );
+        }
+      }
+      targetCtx.restore();
+    }
+  }
+
+  function drawEffectPreview(targetCtx, cx, cy, scale, color, effectId, t, seed = 42) {
+    const safeT = Math.min(0.999, Math.max(0, t));
+    drawPoppedPixel(targetCtx, cx, cy, scale, color, safeT);
+    drawCosmeticEffect(targetCtx, cx, cy, scale, color, effectId, safeT, seed);
+  }
+
   function renderPlacementAnimations(now) {
     if (state.animations.length === 0) return;
 
@@ -348,124 +695,10 @@
         continue;
       }
 
-      // Rebond du bloc posé : 0.35 -> 1.28 -> 1.0
-      let popScale;
-      if (t < 0.35) {
-        const p = t / 0.35;
-        const ease = 1 - Math.pow(1 - p, 2);
-        popScale = 0.35 + 0.93 * ease;
-      } else {
-        const p = (t - 0.35) / 0.65;
-        const ease = 1 - Math.pow(1 - p, 3);
-        popScale = 1.28 - 0.28 * ease;
-      }
-
-      const size = Math.max(2, state.scale * popScale);
-      const x = cx - size / 2;
-      const y = cy - size / 2;
-
       ctx.save();
-      ctx.fillStyle = anim.color;
-      ctx.fillRect(x, y, size, size);
-
-      if (t < 0.35) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${(1 - t / 0.35) * 0.45})`;
-        ctx.fillRect(x, y, size, size);
-      }
-
-      ctx.strokeStyle = '#0a090d';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x, y, size, size);
-
-      // Onde d'impact carrée ambrée
-      const ringSize = Math.max(3, state.scale * (1 + 0.85 * (1 - Math.pow(1 - t, 2))));
-      ctx.strokeStyle = `rgba(255, 190, 46, ${(1 - t) * 0.85})`;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(cx - ringSize / 2, cy - ringSize / 2, ringSize, ringSize);
-
-      // Effets visuels cosmétiques équipés (sans impact sur la toile)
-      const eff = anim.effectId || 'effect_classic';
-      const alpha = Math.max(0, 1 - t);
-      const pxUnit = Math.max(2, Math.round(state.scale * 0.28));
-
-      if (eff === 'effect_sparks') {
-        const dist = state.scale * (0.65 + t * 1.45);
-        const dirs = [
-          [1, 1], [1, -1], [-1, 1], [-1, -1]
-        ];
-        ctx.fillStyle = `rgba(255, 224, 92, ${alpha})`;
-        for (const [dx, dy] of dirs) {
-          ctx.fillRect(cx + dx * dist - pxUnit / 2, cy + dy * dist - pxUnit / 2, pxUnit, pxUnit);
-        }
-      } else if (eff === 'effect_bubbles') {
-        const rise = state.scale * (0.4 + t * 2.1);
-        const offsets = [-0.55, -0.15, 0.3, 0.6];
-        ctx.strokeStyle = `rgba(81, 233, 244, ${alpha})`;
-        ctx.lineWidth = 1.5;
-        offsets.forEach((ox, idx) => {
-          const rSize = Math.max(3, pxUnit + (idx % 2));
-          ctx.strokeRect(
-            cx + ox * state.scale - rSize / 2,
-            cy - rise * (0.7 + idx * 0.18) - rSize / 2,
-            rSize,
-            rSize
-          );
-        });
-      } else if (eff === 'effect_neon_wave') {
-        const r1 = state.scale * (1 + t * 1.8);
-        const r2 = state.scale * (1 + Math.max(0, t - 0.18) * 1.6);
-        ctx.strokeStyle = `rgba(81, 233, 244, ${alpha})`;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(cx - r1 / 2, cy - r1 / 2, r1, r1);
-        ctx.strokeStyle = `rgba(180, 74, 192, ${alpha})`;
-        ctx.strokeRect(cx - r2 / 2, cy - r2 / 2, r2, r2);
-      } else if (eff === 'effect_confetti') {
-        const colors = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#b44ac0', '#ffffff'];
-        const angles = [0.3, 1.2, 2.1, 3.0, 4.1, 5.2];
-        angles.forEach((ang, idx) => {
-          const d = state.scale * (0.5 + t * 1.7);
-          const gx = cx + Math.cos(ang) * d;
-          const gy = cy + Math.sin(ang) * d + t * t * state.scale * 0.9;
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = colors[idx];
-          ctx.fillRect(gx - pxUnit / 2, gy - pxUnit / 2, pxUnit, pxUnit);
-        });
-        ctx.globalAlpha = 1;
-      } else if (eff === 'effect_gold_star') {
-        const arm = state.scale * (0.9 + t * 1.4);
-        ctx.fillStyle = `rgba(255, 214, 53, ${alpha})`;
-        ctx.fillRect(cx - arm, cy - pxUnit / 2, arm * 2, pxUnit);
-        ctx.fillRect(cx - pxUnit / 2, cy - arm, pxUnit, arm * 2);
-      } else if (eff === 'effect_pixel_burst') {
-        const d = state.scale * (0.55 + t * 1.9);
-        for (let i = 0; i < 8; i++) {
-          const a = (i * Math.PI) / 4;
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = i % 2 === 0 ? anim.color : '#ffbe2e';
-          ctx.fillRect(cx + Math.cos(a) * d - pxUnit / 2, cy + Math.sin(a) * d - pxUnit / 2, pxUnit, pxUnit);
-        }
-        ctx.globalAlpha = 1;
-      } else if (eff === 'effect_glitch') {
-        const jitter = ((Math.floor(now / 35) % 3) - 1) * Math.max(2, state.scale * 0.35);
-        const bw = Math.max(4, state.scale * 1.1);
-        const bh = Math.max(2, state.scale * 0.28);
-        ctx.fillStyle = `rgba(81, 233, 244, ${alpha * 0.9})`;
-        ctx.fillRect(cx - bw / 2 - jitter, cy - state.scale * 0.45, bw, bh);
-        ctx.fillStyle = `rgba(255, 71, 87, ${alpha * 0.9})`;
-        ctx.fillRect(cx - bw / 2 + jitter, cy + state.scale * 0.2, bw, bh);
-      } else if (eff === 'effect_chroma_nova') {
-        const chroma = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#b44ac0', '#ffffff'];
-        const ringR = state.scale * (0.85 + t * 1.85);
-        const rot = t * Math.PI;
-        for (let i = 0; i < 6; i++) {
-          const a = rot + (i * Math.PI) / 3;
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = chroma[i];
-          ctx.fillRect(cx + Math.cos(a) * ringR - pxUnit / 2, cy + Math.sin(a) * ringR - pxUnit / 2, pxUnit, pxUnit);
-        }
-        ctx.globalAlpha = 1;
-      }
+      drawPoppedPixel(ctx, cx, cy, state.scale, anim.color, t);
       ctx.restore();
+      drawCosmeticEffect(ctx, cx, cy, state.scale, anim.color, anim.effectId, t, anim.seed);
     }
 
     state.animations = remaining;
@@ -989,6 +1222,7 @@
     }
 
     if (animate) {
+      const now = global.performance.now();
       state.animations = state.animations.filter((a) => a.x !== x || a.y !== y);
       state.animations.push({
         x,
@@ -996,8 +1230,9 @@
         color,
         kind: kind === 'erase' ? 'erase' : 'place',
         effectId: effectId || 'effect_classic',
-        startTime: global.performance.now(),
-        duration: kind === 'erase' ? 220 : (effectId && effectId !== 'effect_classic' ? 420 : 280)
+        seed: ((x * 73856093) ^ (y * 19349663) ^ Math.floor(now)) >>> 0,
+        startTime: now,
+        duration: kind === 'erase' ? 220 : (effectId && effectId !== 'effect_classic' ? 460 : 260)
       });
     }
     scheduleRender();
@@ -1008,6 +1243,7 @@
    */
   function playEffect(x, y, color, effectId = 'effect_classic') {
     if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) return;
+    const now = global.performance.now();
     state.animations = state.animations.filter((a) => a.x !== x || a.y !== y);
     state.animations.push({
       x,
@@ -1015,8 +1251,9 @@
       color: color || '#ffffff',
       kind: 'place',
       effectId: effectId || 'effect_classic',
-      startTime: global.performance.now(),
-      duration: 420
+      seed: ((x * 73856093) ^ (y * 19349663) ^ Math.floor(now)) >>> 0,
+      startTime: now,
+      duration: effectId && effectId !== 'effect_classic' ? 460 : 260
     });
     scheduleRender();
   }
@@ -1191,6 +1428,7 @@
     loadFromStorage,
     setPixel,
     playEffect,
+    drawEffectPreview,
     getPixelColor,
     zoomBy,
     panBy,

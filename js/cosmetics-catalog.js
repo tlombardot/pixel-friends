@@ -21,7 +21,7 @@
     frame: { id: 'frame', label: 'Cadres' }
   });
 
-  // Sprites pixel-art 8x8 nets ('.' = transparent)
+  // Sprites pixel-art 16x16 dessinés à la main ('.' = transparent)
   const ITEMS = [
     // --- ÉTAGÈRE / FIGURINES (14) ---
     {
@@ -30,17 +30,35 @@
       category: 'shelf',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Un petit cactus qui pique pas.',
-      palette: { G: '#3ee082', D: '#1b6f42', P: '#ff5a36', B: '#9c6926' },
+      desc: 'Ne demande ni eau ni soleil.',
+      palette: {
+        K: '#0a090d',
+        R: '#ff5a36',
+        Y: '#ffd635',
+        L: '#5ef09b',
+        G: '#28c76f',
+        D: '#157a44',
+        T: '#d47448',
+        P: '#a34a28',
+        S: '#6b2d16'
+      },
       sprite: [
-        '...GG...',
-        '.G.GD...',
-        '.GGGG.G.',
-        '.GDGDGG.',
-        '...GGGG.',
-        '..PPPP..',
-        '..BBBB..',
-        '..BBBB..'
+        '......KKKK......',
+        '.....KRRRRK.....',
+        '....KRYKKYRK....',
+        '....KKLLLLKK....',
+        '.KK..KLGGDK..KK.',
+        'KLLK.KLGGDK.KGGK',
+        'KLGK.KLGGDK.KGDK',
+        'KLGKKKLGGDKKKGDK',
+        '.KGGGGGGGGGGGGK.',
+        '..KKKKLGGDKKKK..',
+        '..KTTTTTTTTTTK..',
+        '..KTTTTTTTTPPK..',
+        '..KPPPPPPPPPPK..',
+        '...KPPPPPPSSK...',
+        '...KPPPPPPSSK...',
+        '....KKKKKKKK....'
       ]
     },
     {
@@ -49,17 +67,34 @@
       category: 'shelf',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Café chaud pour les sessions nocturnes.',
-      palette: { S: '#d4d7d9', W: '#ffffff', M: '#ff5a36', C: '#6b4226', D: '#b0341a' },
+      desc: 'Toujours chaud pour tracer tard.',
+      palette: {
+        K: '#0a090d',
+        W: '#f3eee4',
+        S: '#9b95a8',
+        C: '#59331d',
+        B: '#8a5534',
+        M: '#ff5a36',
+        H: '#ff8a6b',
+        D: '#b83218'
+      },
       sprite: [
-        '..S..S..',
-        '.S..S...',
-        '.MMMMMM.',
-        '.MCCCCMM',
-        '.MMMMMDM',
-        '.MMMMMMM',
-        '.MMMMMD.',
-        '..DDDD..'
+        '.....S.....S....',
+        '....S.....S.....',
+        '.....S.....S....',
+        '................',
+        '..KKKKKKKKKK....',
+        '.KWWWWWWWWWWK...',
+        '.KWCCCCCCCCWK...',
+        '.KCCCCCCCCCCKKK.',
+        '.KHHMMMMMMMMKMMK',
+        '.KHHMMMMMMMMK.MK',
+        '.KHMMMMMMMMDK.MK',
+        '.KHMMMMMMMMDKKMK',
+        '.KHMMMMMMMMDDKK.',
+        '.KMMMMMMMMDDK...',
+        '..KDDDDDDDDK....',
+        '...KKKKKKKK.....'
       ]
     },
     {
@@ -68,17 +103,34 @@
       category: 'shelf',
       rarity: 'common',
       gachaEligible: true,
-      desc: '1.44 Mo de pur pixel art.',
-      palette: { B: '#3690ea', D: '#2450a4', S: '#d4d7d9', W: '#ffffff', K: '#141219' },
+      desc: '1,44 Mo d\'archives pixel art.',
+      palette: {
+        K: '#0a090d',
+        B: '#3690ea',
+        L: '#63b3ff',
+        D: '#1e4b8f',
+        M: '#d4d7d9',
+        S: '#898d90',
+        W: '#f3eee4',
+        R: '#ff5a36'
+      },
       sprite: [
-        '.BBBBBB.',
-        '.BSSSSB.',
-        '.BSDKDB.',
-        '.BBBBBB.',
-        '.BWWWWB.',
-        '.BWWWWB.',
-        '.BWWWWB.',
-        '.DDDDDD.'
+        '.KKKKKKKKKKKK...',
+        'KLLLLLLLLLLLLK..',
+        'KLBKKKKKKKKLLBK.',
+        'KLBKMMMMMMSKBBK.',
+        'KLBKMSKKKMSKBBK.',
+        'KLBKMSKKKMSKBBK.',
+        'KLBKKKKKKKKKBBK.',
+        'KLBBBBBBBBBBBBK.',
+        'KLBKKKKKKKKKBBK.',
+        'KLBKRRRRRRRKBBK.',
+        'KLBKWWWWWWWKBBK.',
+        'KLBKWSSSSSWKBBK.',
+        'KLBKWWWWWWWKBBK.',
+        'KDBKWSSSSSWKDDK.',
+        'KDDKKKKKKKKKDDK.',
+        '.KKKKKKKKKKKKKK.'
       ]
     },
     {
@@ -87,17 +139,32 @@
       category: 'shelf',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Écoute patiemment tes idées farfelues.',
-      palette: { Y: '#ffd635', O: '#ffa800', K: '#0a090d', B: '#ff5a36', W: '#ffffff' },
+      desc: 'Écoute patiemment tes idées foireuses.',
+      palette: {
+        K: '#0a090d',
+        H: '#fff3a1',
+        Y: '#ffd635',
+        O: '#ffa800',
+        B: '#ff5a36',
+        W: '#ffffff'
+      },
       sprite: [
-        '..YYY...',
-        '.YYKYY..',
-        '.YYYYOO.',
-        '..YYY...',
-        '.YYYYYY.',
-        'YYYYWWY.',
-        '.YYYYY..',
-        '..B..B..'
+        '.....KKKKK......',
+        '....KHHHHHK.....',
+        '...KHHYYYYYK....',
+        '...KYYYYWKYYK...',
+        '...KYYYYKKYYKKK.',
+        '...KYYYYYYBBBBBK',
+        '....KYYYYYKKKKK.',
+        '..KKKYYYYYK.....',
+        '.KHHYYYYYYYKKK..',
+        'KYYYYYYYYYYYYYK.',
+        'KYYKHHHHYYYYOOOK',
+        'KYYKYYYYYYYOOOOK',
+        '.KYYKKYYYYOOOOK.',
+        '..KYYOOOOOOOOK..',
+        '...KKKKKKKKKK...',
+        '.....BB..BB.....'
       ]
     },
     {
@@ -106,17 +173,34 @@
       category: 'shelf',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Mixtape lo-fi pour tracer tranquille.',
-      palette: { K: '#2c2936', A: '#ffbe2e', W: '#f3eee4', M: '#0a090d', G: '#898d90' },
+      desc: 'Face A : synthwave. Face B : clic-clic.',
+      palette: {
+        K: '#0a090d',
+        G: '#373344',
+        L: '#524c63',
+        W: '#f3eee4',
+        A: '#ffbe2e',
+        R: '#ff5a36',
+        C: '#1a1822',
+        S: '#9b95a8'
+      },
       sprite: [
-        '........',
-        'KKKKKKKK',
-        'KAAAAAAK',
-        'KWMKKMWK',
-        'KKKKKKKK',
-        'KGGGGGGK',
-        'KKKKKKKK',
-        '........'
+        '................',
+        '.KKKKKKKKKKKKKK.',
+        'KLLLLLLLLLLLLLLK',
+        'KLKKKKKKKKKKKKLK',
+        'KLKRRRRRRRRRRKLK',
+        'KLKAAAAAAAAAAKLK',
+        'KLKWWKKKKKKWWKLK',
+        'KLKWKSCKKCSKWKLK',
+        'KLKWKCCKKCCKWKLK',
+        'KLKWWKKKKKKWWKLK',
+        'KLKKKKKKKKKKKKLK',
+        'KGGGGGGGGGGGGGGK',
+        'KGGKKKKKKKKKKGGK',
+        'KGGKGSGGGGSGKGGK',
+        '.KKKKKKKKKKKKKK.',
+        '................'
       ]
     },
     {
@@ -125,17 +209,34 @@
       category: 'shelf',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Bulles hypnotiques sur le bureau.',
-      palette: { S: '#898d90', M: '#ff5a36', A: '#ffbe2e', P: '#b44ac0', D: '#2c2936' },
+      desc: 'Cire coraline en apesanteur.',
+      palette: {
+        K: '#0a090d',
+        S: '#9b95a8',
+        M: '#5a546d',
+        P: '#632973',
+        V: '#33163d',
+        R: '#ff5a36',
+        A: '#ffbe2e',
+        W: '#fff3b8'
+      },
       sprite: [
-        '...SS...',
-        '..PPPP..',
-        '..PAAP..',
-        '.PPMPPP.',
-        '.PMMMPP.',
-        '..PPPP..',
-        '..SSSS..',
-        '.DDDDDD.'
+        '.....KKKKKK.....',
+        '.....KSSSSK.....',
+        '.....KMMMMK.....',
+        '....KPPPPPPK....',
+        '....KPPWWPPK....',
+        '...KPPRRRPPPK...',
+        '...KPPAAAPPPK...',
+        '..KVVPPPPPPRVK..',
+        '..KVVRAAAPRRVK..',
+        '..KVVRRAARRPVK..',
+        '...KVVPPPPPPK...',
+        '....KSSSSSSK....',
+        '....KSMMMMSK....',
+        '...KSSSSSSSSK...',
+        '...KMMMMMMMMK...',
+        '....KKKKKKKK....'
       ]
     },
     {
@@ -144,17 +245,34 @@
       category: 'shelf',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Pousse calmement pixel par pixel.',
-      palette: { G: '#3ee082', D: '#00a368', B: '#9c6926', P: '#51e9f4', K: '#2450a4' },
+      desc: 'Taillé feuille par feuille à la pince.',
+      palette: {
+        K: '#0a090d',
+        L: '#63f2a0',
+        G: '#25b864',
+        D: '#136e3b',
+        B: '#8c5828',
+        S: '#573314',
+        C: '#3690ea',
+        P: '#1e4b8f'
+      },
       sprite: [
-        '..GGGG..',
-        '.GGDDGG.',
-        'GGG..GGG',
-        '...BB...',
-        '..BBB...',
-        '...BB...',
-        '.PPPPPP.',
-        '..KKKK..'
+        '.....KKKKKK.....',
+        '...KKLLLLGGKK...',
+        '..KLLLGGGGDDGK..',
+        '..KGGGGDDDDDDK..',
+        '...KKKGGDKKKK...',
+        '.KKKK..KBBK.....',
+        'KLLGGK.KBSK.KKKK',
+        'KGGDDKKKBSKKLLGK',
+        '.KKKKKKBBSKKGDDK',
+        '......KBBSKKDDK.',
+        '.....KBSBBKKKK..',
+        '....KBBSBK......',
+        '..KKKKKKKKKKKK..',
+        '..KCCCCCCCCCCK..',
+        '...KPPPPPPPPK...',
+        '....KKKKKKKK....'
       ]
     },
     {
@@ -163,17 +281,32 @@
       category: 'shelf',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Dort parfois sur le clavier.',
-      palette: { O: '#ffa800', Y: '#ffd635', K: '#0a090d', P: '#ff99aa', W: '#ffffff' },
+      desc: 'Se couche pile sur le clavier.',
+      palette: {
+        K: '#0a090d',
+        H: '#ffd635',
+        O: '#ffa800',
+        D: '#cc6f00',
+        P: '#ff8ea6',
+        W: '#ffffff'
+      },
       sprite: [
-        '.O....O.',
-        '.OO..OO.',
-        '.OOOOOO.',
-        '.OKWOKW.',
-        '.OOPOOO.',
-        '..OOOO..',
-        '.OOOOOO.',
-        '.YY..YY.'
+        '..KK......KK....',
+        '.KHHK....KHHK...',
+        '.KHPKK..KKPHK...',
+        '.KHHHHKKHHHHK...',
+        '.KOOOOOOOOOOK...',
+        '.KOWKOOOOKWOK...',
+        '.KOOOOPPOOOOK...',
+        '..KOOODDDOOK....',
+        '...KKKKKKKK.....',
+        '..KHHHOOOOOK.KK.',
+        '..KDOOOOOOOKKOOK',
+        '..KOOOOOOOOOKOOK',
+        '..KDOOOOOODKKOK.',
+        '..KOOOOOOODKKK..',
+        '..KWWKWWKWWK....',
+        '..KKKKKKKKKK....'
       ]
     },
     {
@@ -182,17 +315,34 @@
       category: 'shelf',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Écran vert rétro toujours allumé.',
-      palette: { G: '#d4d7d9', S: '#898d90', L: '#7eed56', D: '#00a368', R: '#be0039', K: '#222222' },
+      desc: 'Écran vert matrice toujours allumé.',
+      palette: {
+        K: '#0a090d',
+        W: '#e6e2d8',
+        S: '#b0aba0',
+        D: '#524c63',
+        G: '#8bac0f',
+        L: '#9bbc0f',
+        E: '#306230',
+        M: '#be0039'
+      },
       sprite: [
-        '.GGGGGG.',
-        '.GLLLLG.',
-        '.GLDDLG.',
-        '.GGGGGG.',
-        '.GKGGGG.',
-        'GKKKGRG.',
-        '.GKGGSG.',
-        '.SSSSSS.'
+        '..KKKKKKKKKKKK..',
+        '.KWWWWWWWWWWWWK.',
+        '.KWKKKKKKKKKKWK.',
+        '.KWKDDDDDDDDKWK.',
+        '.KWKDLGGGGGDKWK.',
+        '.KWKDGEEEGGDKWK.',
+        '.KWKDGGGGGGDKWK.',
+        '.KWKDDDDDDDDKWK.',
+        '.KWKKKKKKKKKKWK.',
+        '.KWWWWWWWWWWWWK.',
+        '.KWWWDWWWWWWWMK.',
+        '.KWWDDDWWWWMMWK.',
+        '.KWWWDWWWWWWWWK.',
+        '.KWWWWWWWSSWWWK.',
+        '.KSSSSSSSSSSSK..',
+        '..KKKKKKKKKKK...'
       ]
     },
     {
@@ -201,17 +351,34 @@
       category: 'shelf',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Un crédit pour la route.',
-      palette: { D: '#2450a4', C: '#51e9f4', Y: '#ffd635', R: '#ff5a36', K: '#0a090d' },
+      desc: 'Un dernier crédit avant de dormir.',
+      palette: {
+        K: '#0a090d',
+        B: '#2450a4',
+        L: '#3690ea',
+        C: '#51e9f4',
+        W: '#ffffff',
+        Y: '#ffd635',
+        R: '#ff5a36',
+        D: '#142b5c'
+      },
       sprite: [
-        '.YYYYYY.',
-        '.DDDDDD.',
-        '.DCCCCC.',
-        '.DKCCKD.',
-        '.DRDDYD.',
-        '.DDDDDD.',
-        '.DDDDDD.',
-        '.KKKKKK.'
+        '...KKKKKKKKKK...',
+        '..KBBBBBBBBBBK..',
+        '..KYYYYYYYYYYK..',
+        '..KKKKKKKKKKKK..',
+        '..KBKCCCCCCKBK..',
+        '..KBKCWCCCCKBK..',
+        '..KBKCCCCCCKBK..',
+        '..KBKKKKKKKKBK..',
+        '.KLLLLLLLLLLLLK.',
+        '.KLLRKYYLLLLLLK.',
+        '.KKKKKKKKKKKKKK.',
+        '..KBBBBBBBBBBK..',
+        '..KBBBBKKBBBBK..',
+        '..KBBBBKRBBBBK..',
+        '..KDDDDDDDDDDK..',
+        '..KKKKKKKKKKKK..'
       ]
     },
     {
@@ -220,17 +387,34 @@
       category: 'shelf',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Scanlines authentiques garanties.',
-      palette: { G: '#898d90', D: '#2c2936', C: '#51e9f4', B: '#3690ea', K: '#0a090d' },
+      desc: 'Le verre bombé réchauffe la pièce.',
+      palette: {
+        K: '#0a090d',
+        W: '#dcd7cc',
+        S: '#898d90',
+        D: '#373344',
+        C: '#51e9f4',
+        B: '#2450a4',
+        H: '#ffffff',
+        G: '#3ee082'
+      },
       sprite: [
-        '........',
-        '.GGGGGG.',
-        '.GCCCBG.',
-        '.GCBBCG.',
-        '.GCCCBG.',
-        '.GGGGGG.',
-        '..DDDD..',
-        '.KKKKKK.'
+        '.KKKKKKKKKKKKKK.',
+        'KWWWWWWWWWWWWWWK',
+        'KWKKKKKKKKKKKKWK',
+        'KWKCCCCCCCCCCKWK',
+        'KWKCCHHCCCCCCKWK',
+        'KWKCHCCCCCCCCKWK',
+        'KWKCCCCBBBCCCKWK',
+        'KWKCCBBBBBBBBKWK',
+        'KWKKKKKKKKKKKKWK',
+        'KWWWWWWWWWWWWGWK',
+        'KSSSSSSSSSSSSSSK',
+        '.KKKKKKKKKKKKKK.',
+        '.....KDDDDK.....',
+        '...KKDDDDDDKK...',
+        '..KSSSSSSSSSSK..',
+        '..KKKKKKKKKKKK..'
       ]
     },
     {
@@ -239,17 +423,33 @@
       category: 'shelf',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Pour les rois du pixel art.',
-      palette: { Y: '#ffd635', O: '#ffa800', W: '#fff8b8', B: '#9c6926' },
+      desc: 'Gravé au nom de l\'atelier.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff8b8',
+        Y: '#ffd635',
+        O: '#ffa800',
+        D: '#b56e00',
+        B: '#59331d',
+        P: '#2e1a0f'
+      },
       sprite: [
-        '.YYYYYY.',
-        'YYWYYYYY',
-        'YYOYYYYY',
-        '.YYYYYY.',
-        '..YYYY..',
-        '...YY...',
-        '..BBBB..',
-        '.BBBBBB.'
+        '..KKKKKKKKKKKK..',
+        '.KWWWWYYYYYYYYK.',
+        'KKWYYYYYYYYYYOKK',
+        'K.KWYYYYYYYYOK.K',
+        'K.KWYYYYYYYYOK.K',
+        '.KKYYYYYYYYYYKK.',
+        '..KYYYYYYOOOOK..',
+        '...KYYYYOOOOK...',
+        '....KKYYOOKK....',
+        '......KYYK......',
+        '.....KYYYYK.....',
+        '....KOOOOOOK....',
+        '...KBBBBBBBBK...',
+        '...KBBYYYYBBK...',
+        '..KPPPPPPPPPPK..',
+        '..KKKKKKKKKKKK..'
       ]
     },
     {
@@ -258,17 +458,36 @@
       category: 'shelf',
       rarity: 'legendary',
       gachaEligible: false,
-      desc: 'Exclusif fusion : ne lâche plus la borne.',
-      palette: { O: '#ffa800', K: '#0a090d', C: '#51e9f4', M: '#ff5a36', W: '#ffffff' },
+      desc: 'Ne lâche plus la borne jusqu\'au matin.',
+      palette: {
+        K: '#0a090d',
+        H: '#ffd635',
+        O: '#ffa800',
+        C: '#51e9f4',
+        W: '#ffffff',
+        B: '#2450a4',
+        D: '#142b5c',
+        R: '#ff5a36',
+        Y: '#ffd635',
+        P: '#ff8ea6'
+      },
       sprite: [
-        '.O....O.',
-        '.OOOOOO.',
-        '.OKWWKO.',
-        '..OOOO..',
-        '.CCCCCC.',
-        '.CMCCMC.',
-        '.OOOOOO.',
-        '.KKKKKK.'
+        '..KK..KKKK..KK..',
+        '.KHHKCCCCCCKHHK.',
+        'KCKHKKKKKKKKHKCK',
+        'KCKOWKOOOOKWOKCK',
+        'KCKOOOOPPOOOOKCK',
+        '.KKKKOOOOOOKKKK.',
+        '..KKKKKKKKKKKK..',
+        '..KCCCCCCCCCCK..',
+        '..KCCWWCCCCCCK..',
+        '..KCCCCCCCCCCK..',
+        '.KKKKKKKKKKKKKK.',
+        '.KBBKHHKRKHHKBK.',
+        '.KBBBBBBKBBBBBK.',
+        '.KBBBBBBBBBBBBK.',
+        '.KDDDDDDDDDDDDK.',
+        '..KKKKKKKKKKKK..'
       ]
     },
     {
@@ -277,17 +496,33 @@
       category: 'shelf',
       rarity: 'legendary',
       gachaEligible: false,
-      desc: 'Exclusif fusion : énergie pure 24 carats.',
-      palette: { Y: '#ffd635', W: '#fff8b8', O: '#ffa800', C: '#6b4226' },
+      desc: 'Expresso doré 24 carats sur soucoupe.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff8b8',
+        Y: '#ffd635',
+        O: '#ffa800',
+        D: '#b56e00',
+        C: '#6b4226',
+        S: '#d48d46'
+      },
       sprite: [
-        '..W..W..',
-        '.W..W...',
-        '.YYYYYY.',
-        '.YCCCCYY',
-        '.YYYYYOY',
-        '.YYWYYYY',
-        '.OOOOOO.',
-        '..OOOO..'
+        '.....W.....W....',
+        '....W.....W.....',
+        '.....W.....W....',
+        '................',
+        '..KKKKKKKKKK....',
+        '.KWWWWWWWWWWK...',
+        '.KWCSSSSSSSWKK..',
+        '.KCCCCCCCCCCKYK.',
+        '.KWWYYYYYYYYK.YK',
+        '.KWYYYYYYYYYK.YK',
+        '.KWYYYYYYYYOKKYK',
+        '..KYYYYYYYOOOKK.',
+        '..KYYYYOOOOOOK..',
+        'KWWWWYYYYYYYYYYK',
+        '.KOOOOOOOOOOOOK.',
+        '..KKKKKKKKKKKK..'
       ]
     },
 
@@ -298,17 +533,30 @@
       category: 'badge',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Là où tout commence.',
-      palette: { B: '#3690ea', C: '#51e9f4', D: '#2450a4', K: '#0a090d' },
+      desc: 'Tout part d\'un seul carré.',
+      palette: {
+        K: '#0a090d',
+        C: '#74f2ff',
+        B: '#3690ea',
+        D: '#1d4696'
+      },
       sprite: [
-        '........',
-        '.KKKKKK.',
-        '.KCCCCK.',
-        '.KCBBCK.',
-        '.KBBBKK.',
-        '.KDDDBK.',
-        '.KKKKKK.',
-        '........'
+        '................',
+        '......KKKK......',
+        '....KKCCCCKK....',
+        '..KKCCCCCCCCKK..',
+        '.KCCCCCCCCCCCCK.',
+        '.KBBKKCCCCKKDDK.',
+        '.KBBBBKCCKDDDDK.',
+        '.KBBBBBKKDDDDDK.',
+        '.KBBBBBKKDDDDDK.',
+        '.KBBBBBKKDDDDDK.',
+        '.KBBBBBKKDDDDDK.',
+        '.KBBBBBKKDDDDDK.',
+        '..KKBBBKKDDDKK..',
+        '....KKBKKDKK....',
+        '......KKKK......',
+        '................'
       ]
     },
     {
@@ -317,17 +565,33 @@
       category: 'badge',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Toujours prêt à retoucher un pixel.',
-      palette: { R: '#ff5a36', W: '#d4d7d9', B: '#9c6926', Y: '#ffd635' },
+      desc: 'Pour les retouches au pixel près.',
+      palette: {
+        K: '#0a090d',
+        R: '#ff5a36',
+        H: '#ff9578',
+        M: '#dcd7cc',
+        S: '#898d90',
+        B: '#9c6926',
+        D: '#59331d'
+      },
       sprite: [
-        '.....RR.',
-        '....RRR.',
-        '...RWW..',
-        '..BWW...',
-        '.BBB....',
-        'BBY.....',
-        'YY......',
-        '........'
+        '..........KKKK..',
+        '.........KHHHRK.',
+        '........KHHHRRK.',
+        '........KRRRRKK.',
+        '.......KMMMMKK..',
+        '......KMSSSKK...',
+        '.....KBBBBKK....',
+        '....KBBBBDK.....',
+        '...KBBBBDK......',
+        '..KBBBBDK.......',
+        '.KBBBBDK........',
+        '.KBBDKK.........',
+        '.KDDK...........',
+        '.KKK............',
+        '................',
+        '................'
       ]
     },
     {
@@ -336,17 +600,31 @@
       category: 'badge',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Pour les amis de la toile.',
-      palette: { R: '#be0039', L: '#ff5a36', W: '#ffffff' },
+      desc: 'Coup de main entre copains.',
+      palette: {
+        K: '#0a090d',
+        W: '#ffffff',
+        H: '#ff7066',
+        R: '#e6223b',
+        D: '#940d23'
+      },
       sprite: [
-        '........',
-        '.LL..RR.',
-        'LWWRRRRR',
-        'LRRRRRRR',
-        '.RRRRRR.',
-        '..RRRR..',
-        '...RR...',
-        '........'
+        '................',
+        '..KKKK....KKKK..',
+        '.KHHHHK..KRRRRK.',
+        'KHWWWHHKRRRRRRRK',
+        'KHWWWRRRRRRRRRDK',
+        'KHRRRRRRRRRRRRDK',
+        'KRRRRRRRRRRRRDDK',
+        '.KRRRRRRRRRRDDK.',
+        '..KRRRRRRRRDDK..',
+        '...KRRRRRRDDK...',
+        '....KRRRRDDK....',
+        '.....KRRDDK.....',
+        '......KRDK......',
+        '.......KK.......',
+        '................',
+        '................'
       ]
     },
     {
@@ -355,17 +633,30 @@
       category: 'badge',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Ça crépite au bout du fer à souder.',
-      palette: { C: '#51e9f4', W: '#ffffff', B: '#3690ea' },
+      desc: 'Pointe du fer à souder bien chaude.',
+      palette: {
+        K: '#0a090d',
+        W: '#ffffff',
+        C: '#51e9f4',
+        B: '#3690ea'
+      },
       sprite: [
-        '...CC...',
-        '...CW...',
-        '.C.CW.C.',
-        'CCWWWWCC',
-        '.C.BW.C.',
-        '...BW...',
-        '...BB...',
-        '........'
+        '.......KK.......',
+        '......KWWK......',
+        '..CC..KCCK......',
+        '......KWWK......',
+        '.....KCWWCK.....',
+        '....KCCWWCCK....',
+        '.KKKKCWWWWCKKKK.',
+        'KWWCCWWWWWWCCBBK',
+        'KBBCCWWWWWWCCBBK',
+        '.KKKKCWWWWCKKKK.',
+        '....KBCWWCBK....',
+        '.....KBWWBK.....',
+        '......KBBK..CC..',
+        '......KBBK......',
+        '.......KK.......',
+        '................'
       ]
     },
     {
@@ -374,17 +665,30 @@
       category: 'badge',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Pose en rafale sans trembler.',
-      palette: { Y: '#ffd635', W: '#fff8b8', O: '#ffa800' },
+      desc: 'Cadence haute sans trembler.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff8b8',
+        Y: '#ffd635',
+        O: '#ffa800'
+      },
       sprite: [
-        '....YYY.',
-        '...YYW..',
-        '..YYW...',
-        '.YYYYYY.',
-        '...OOY..',
-        '..OOY...',
-        '.OO.....',
-        '........'
+        '.......KKKKKK...',
+        '......KWWYYYK...',
+        '.....KWWYYYK....',
+        '....KWWYYYK.....',
+        '...KWWYYYYKKKK..',
+        '..KWWYYYYYYYYK..',
+        '..KKKKKKKKYYOK..',
+        '.......KYYOOK...',
+        '......KYYOOK....',
+        '.....KYYOOK.....',
+        '....KYYOOK......',
+        '...KYYOOK.......',
+        '...KYOOK........',
+        '...KKKK.........',
+        '................',
+        '................'
       ]
     },
     {
@@ -393,17 +697,31 @@
       category: 'badge',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Actif même après minuit.',
-      palette: { M: '#ffbe2e', Y: '#fff8b8', D: '#2c2936', C: '#51e9f4' },
+      desc: 'Reste actif passé minuit.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff8b8',
+        A: '#ffbe2e',
+        O: '#cc8800',
+        C: '#51e9f4'
+      },
       sprite: [
-        '..MMM...',
-        '.MMY.C..',
-        'MMY.....',
-        'MMY....C',
-        'MMY.....',
-        '.MMM....',
-        '..MMMM..',
-        '........'
+        '................',
+        '.....KKKKKK.....',
+        '...KKWWWWWWK....',
+        '..KWWWAAAAK.....',
+        '.KWWAAAAKK...CC.',
+        '.KWAAAAK....CCCC',
+        '.KWAAAAK.....CC.',
+        '.KAAAAAK........',
+        '.KAAAAAK........',
+        '.KAAAAOOK...CC..',
+        '..KAAAOOOK......',
+        '...KAAOOOKK.....',
+        '....KKOOOOOK....',
+        '......KKKKKK....',
+        '................',
+        '................'
       ]
     },
     {
@@ -412,17 +730,32 @@
       category: 'badge',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Respect dû aux bâtisseurs.',
-      palette: { Y: '#ffd635', O: '#ffa800', R: '#be0039', C: '#51e9f4' },
+      desc: 'Pour les piliers de la toile.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff8b8',
+        Y: '#ffd635',
+        O: '#ffa800',
+        R: '#ff4757',
+        C: '#51e9f4'
+      },
       sprite: [
-        '........',
-        '.Y.YY.Y.',
-        '.YYYYYY.',
-        'YYYYYYYY',
-        'YRYCYRYO',
-        'YYYYYYYO',
-        'OOOOOOOO',
-        '........'
+        '................',
+        '.......KK.......',
+        '.KK...KWWK...KK.',
+        'KWWK..KYYK..KYYK',
+        'KYYK.KYYYYK.KYYK',
+        'KYYKKYYYYYYKKYYK',
+        'KYYYYYYYYYYYYYYK',
+        '.KYYYYYYYYYYYYK.',
+        '.KYYYYYYYYYYOOK.',
+        '.KYYCKRYYRCKYYK.',
+        '.KOOOOOOOOOOOOK.',
+        '..KRRRRRRRRRRK..',
+        '..KKKKKKKKKKKK..',
+        '................',
+        '................',
+        '................'
       ]
     },
     {
@@ -431,17 +764,30 @@
       category: 'badge',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Brille même à zoom minimal.',
-      palette: { Y: '#ffd635', W: '#fff8b8', O: '#ffa800' },
+      desc: 'Repérable même au zoom minimum.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff8b8',
+        Y: '#ffd635',
+        O: '#ffa800'
+      },
       sprite: [
-        '...YY...',
-        '...YW...',
-        'YYYYWYYY',
-        '.YYWWYY.',
-        '..YYYY..',
-        '.YY..YY.',
-        'YO....OY',
-        '........'
+        '.......KK.......',
+        '......KWWK......',
+        '.....KWWYYK.....',
+        '.KKKKWWYYYYKKKK.',
+        'KWWWWWWWWYYYYYYK',
+        '.KWWYYYYYYYYOOK.',
+        '..KYYYYYYOOOOK..',
+        '...KYYYYOOOOK...',
+        '..KYYYYYOOOOOK..',
+        '..KYYKKKKKKOOK..',
+        '.KYYK......KOOK.',
+        '.KKK........KKK.',
+        '................',
+        '................',
+        '................',
+        '................'
       ]
     },
     {
@@ -450,17 +796,36 @@
       category: 'badge',
       rarity: 'legendary',
       gachaEligible: true,
-      desc: 'Toute la palette dans un cristal.',
-      palette: { R: '#ff5a36', A: '#ffbe2e', G: '#3ee082', C: '#51e9f4', P: '#b44ac0', W: '#ffffff' },
+      desc: 'Décompose la lumière en spectre net.',
+      palette: {
+        K: '#0a090d',
+        W: '#ffffff',
+        L: '#9fe8ff',
+        B: '#3690ea',
+        D: '#1e4b8f',
+        R: '#ff5a36',
+        A: '#ffbe2e',
+        G: '#3ee082',
+        C: '#51e9f4',
+        P: '#c87cff'
+      },
       sprite: [
-        '...WW...',
-        '..WCCW..',
-        '.RRCCGG.',
-        'RRWWCCGG',
-        '.AAPPPP.',
-        '..APPP..',
-        '...PP...',
-        '........'
+        '................',
+        '.......KK.......',
+        '......KWWK......',
+        '.....KWLLWK.....',
+        '....KWLLLLWK....',
+        '....KWLBBBWKRRRR',
+        '...KWWLBBBBWKAAA',
+        '..WWKWLBBBBWKGGG',
+        'WW..KWLBBBBWKCCC',
+        '...KWWLDDDDWKPPP',
+        '..KWWLLDDDDDWK..',
+        '.KWWLLLLDDDDDWK.',
+        '.KKKKKKKKKKKKKK.',
+        '................',
+        '................',
+        '................'
       ]
     },
     {
@@ -469,17 +834,34 @@
       category: 'badge',
       rarity: 'legendary',
       gachaEligible: false,
-      desc: 'Exclusif fusion : souverain absolu du débogage.',
-      palette: { A: '#ffbe2e', Y: '#ffd635', O: '#ffa800', K: '#0a090d', R: '#ff5a36' },
+      desc: 'Couronné maître du débogage.',
+      palette: {
+        K: '#0a090d',
+        W: '#ffffff',
+        H: '#fff3a1',
+        Y: '#ffd635',
+        O: '#ffa800',
+        B: '#ff5a36',
+        R: '#ff5a36',
+        A: '#ffbe2e'
+      },
       sprite: [
-        '..A.A.A.',
-        '..AAAAA.',
-        '..YYYYY.',
-        '.YYKYYYY',
-        '.YYYYRRR',
-        '..YYYY..',
-        '.YYYYYY.',
-        '........'
+        '....KK..KK..KK..',
+        '...KAAKKAAKKAAK.',
+        '...KAAKAAAAKAAK.',
+        '...KAAAAAAAAAAK.',
+        '...KHHHHYYYYYYK.',
+        '...KYYYYWKYYYYK.',
+        '...KYYYYKKYYKKK.',
+        '...KYYYYYYBBBBBK',
+        '..KKKYYYYYKKKKK.',
+        '.KHHYYYYYYYKK...',
+        'KYYYYYYYYYYYYK..',
+        'KYYYYYYYOOOOOK..',
+        '.KYYYYOOOOOOK...',
+        '..KKKKKKKKKK....',
+        '................',
+        '................'
       ]
     },
 
@@ -491,17 +873,30 @@
       rarity: 'common',
       gachaEligible: false,
       isDefault: true,
-      desc: 'Rebond ambré d\'origine.',
-      palette: { A: '#ffbe2e', O: '#ff5a36', K: '#0a090d' },
+      desc: 'Tampon d\'origine à contour ambré.',
+      palette: {
+        K: '#0a090d',
+        A: '#ffbe2e',
+        O: '#ff5a36',
+        W: '#fff3b8'
+      },
       sprite: [
-        '........',
-        '.AAAAAA.',
-        '.AKKKKA.',
-        '.AKOOKA.',
-        '.AKOOKA.',
-        '.AKKKKA.',
-        '.AAAAAA.',
-        '........'
+        '................',
+        '.AAAA......AAAA.',
+        '.AAAA......AAAA.',
+        '.AA..........AA.',
+        '.AA..KKKKKK..AA.',
+        '....KWWWWWWK....',
+        '....KWOOOOOK....',
+        '....KWOOOOOK....',
+        '....KOOOOOOK....',
+        '....KOOOOOOK....',
+        '.....KKKKKK.....',
+        '.AA..........AA.',
+        '.AA..........AA.',
+        '.AAAA......AAAA.',
+        '.AAAA......AAAA.',
+        '................'
       ]
     },
     {
@@ -510,17 +905,30 @@
       category: 'effect',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Projette 4 étincelles vives autour du bloc.',
-      palette: { W: '#fff8b8', A: '#ffbe2e', O: '#ff5a36' },
+      desc: 'Gerbe chaude qui retombe en pluie.',
+      palette: {
+        W: '#ffffff',
+        Y: '#ffd635',
+        O: '#ff5a36',
+        D: '#9c2614'
+      },
       sprite: [
-        '.O....O.',
-        '..A..A..',
-        '...WW...',
-        '..WWWW..',
-        '...WW...',
-        '..A..A..',
-        '.O....O.',
-        '........'
+        '.O............O.',
+        '..Y.....W....Y..',
+        '...Y....W...O...',
+        '.......Y........',
+        '.D..Y..W..Y..D..',
+        '....W.WWW.W.....',
+        '..WWWWWWWWWWW...',
+        '....W.WWW.W.....',
+        '.D..Y..W..Y..D..',
+        '...O...Y........',
+        '..D...O....O....',
+        '.....D......Y...',
+        '...O.........O..',
+        '..D...........D.',
+        '................',
+        '................'
       ]
     },
     {
@@ -529,17 +937,30 @@
       category: 'effect',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Petites bulles qui montent au-dessus du pixel.',
-      palette: { C: '#51e9f4', W: '#ffffff', B: '#3690ea' },
+      desc: 'Anneaux pixelisés qui montent et claquent.',
+      palette: {
+        K: '#0a090d',
+        W: '#ffffff',
+        C: '#51e9f4',
+        B: '#3690ea'
+      },
       sprite: [
-        '....CC..',
-        '...CWWC.',
-        '.CC.CC..',
-        'CWWC....',
-        '.CC..BB.',
-        '....BWWB',
-        '.....BB.',
-        '........'
+        '................',
+        '..CCCC..........',
+        '.CW...C....C....',
+        'C......C..C.C...',
+        'C......C...C....',
+        'C......C........',
+        '.C....C....BBB..',
+        '..CCCC....BW..B.',
+        '..........B...B.',
+        '...CCC....B...B.',
+        '..CW..C....BBB..',
+        '..C...C.........',
+        '..C...C...CCC...',
+        '...CCC....C.C...',
+        '..........CCC...',
+        '................'
       ]
     },
     {
@@ -548,17 +969,30 @@
       category: 'effect',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Double onde cyan et magenta en expansion.',
-      palette: { C: '#51e9f4', P: '#b44ac0', W: '#ffffff' },
+      desc: 'Double onde cyan et magenta avec coins.',
+      palette: {
+        C: '#51e9f4',
+        M: '#d946ef',
+        W: '#ffffff',
+        D: '#191229'
+      },
       sprite: [
-        '.CCCCCC.',
-        'CPPPPPMC'.replace('M', 'P'),
-        'CP....PC',
-        'CP.WW.PC',
-        'CP.WW.PC',
-        'CP....PC',
-        'CPPPPPPC',
-        '.CCCCCC.'
+        'CCCC........CCCC',
+        'CC............CC',
+        'C..MMMMMMMMMM..C',
+        '..MDDDDDDDDDDM..',
+        '..MDCCCCCCCCDM..',
+        '..MDC......CDM..',
+        '..MDC..WW..CDM..',
+        '..MDC..WW..CDM..',
+        '..MDC......CDM..',
+        '..MDCCCCCCCCDM..',
+        '..MDDDDDDDDDDM..',
+        'C..MMMMMMMMMM..C',
+        'CC............CC',
+        'CCCC........CCCC',
+        '................',
+        '................'
       ]
     },
     {
@@ -567,17 +1001,32 @@
       category: 'effect',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Pluie de mini confettis colorés.',
-      palette: { R: '#ff5a36', Y: '#ffd635', G: '#3ee082', C: '#51e9f4', P: '#b44ac0' },
+      desc: 'Bouts de papier colorés qui virevoltent.',
+      palette: {
+        R: '#ff5a36',
+        Y: '#ffd635',
+        G: '#3ee082',
+        C: '#51e9f4',
+        P: '#c87cff',
+        W: '#f3eee4'
+      },
       sprite: [
-        '.R....C.',
-        '...Y....',
-        '.G...P..',
-        '...R..Y.',
-        '.C..G...',
-        '..P...R.',
-        '.Y..C...',
-        '........'
+        '................',
+        '..RR........CC..',
+        '...RR......CC...',
+        '......YY........',
+        '.GGG..YY...PPP..',
+        '......W.....PP..',
+        '....WWWWW.......',
+        '......W....RRR..',
+        '.CC........RR...',
+        '.CCC..PP........',
+        '......PP...GGG..',
+        '..YY........GG..',
+        '..YYY..CC.......',
+        '.......CC...RR..',
+        '................',
+        '................'
       ]
     },
     {
@@ -586,17 +1035,30 @@
       category: 'effect',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Éclat en croix dorée à chaque pose.',
-      palette: { Y: '#ffd635', W: '#fff8b8', O: '#ffa800' },
+      desc: 'Éclat critique façon RPG 16-bit.',
+      palette: {
+        W: '#ffffff',
+        H: '#fff8b8',
+        Y: '#ffd635',
+        O: '#ffa800'
+      },
       sprite: [
-        '...WW...',
-        '...YY...',
-        '..YYYY..',
-        'WWYYYYWW',
-        '..YYYY..',
-        '...YY...',
-        '...OO...',
-        '........'
+        '.......YY.......',
+        '.......YY.......',
+        '..O....HH....O..',
+        '...Y..HHHH..Y...',
+        '.....HWWWWHO....',
+        '....HHWWWWYY....',
+        'YYHHWWWWWWWWYYOO',
+        'YYHHWWWWWWWWYYOO',
+        '....YYYYWWYY....',
+        '.....OYYYYH.....',
+        '...Y..YYYY..Y...',
+        '..O....OO....O..',
+        '.......OO.......',
+        '.......OO.......',
+        '................',
+        '................'
       ]
     },
     {
@@ -605,17 +1067,30 @@
       category: 'effect',
       rarity: 'epic',
       gachaEligible: true,
-      desc: '8 débris pixelisés projetés dans tous les sens.',
-      palette: { R: '#ff5a36', A: '#ffbe2e', W: '#ffffff' },
+      desc: 'Éclats carrés à la couleur du pixel.',
+      palette: {
+        K: '#0a090d',
+        W: '#ffffff',
+        A: '#ffbe2e',
+        R: '#ff5a36'
+      },
       sprite: [
-        'R..WW..R',
-        '.A....A.',
-        '..WWWW..',
-        'W.WWWW.W',
-        '..WWWW..',
-        '.A....A.',
-        'R..WW..R',
-        '........'
+        '.KKK........KKK.',
+        'KRRK........KRRK',
+        '.KKK........KKK.',
+        '....KKK..KKK....',
+        '...KAAK..KAAK...',
+        '...KAAK..KAAK...',
+        '....KKKWWKKK....',
+        '......WWWW......',
+        '......WWWW......',
+        '....KKKWWKKK....',
+        '...KAAK..KAAK...',
+        '...KAAK..KAAK...',
+        '....KKK..KKK....',
+        '.KKK........KKK.',
+        'KRRK........KRRK',
+        '.KKK........KKK.'
       ]
     },
     {
@@ -624,17 +1099,30 @@
       category: 'effect',
       rarity: 'legendary',
       gachaEligible: false,
-      desc: 'Exclusif fusion : décalage RVB façon bug arcade.',
-      palette: { C: '#51e9f4', R: '#ff4757', W: '#ffffff', G: '#3ee082' },
+      desc: 'Déchirure RVB façon borne fatiguée.',
+      palette: {
+        C: '#00f0ff',
+        R: '#ff2e54',
+        W: '#ffffff',
+        G: '#3ee082'
+      },
       sprite: [
-        '........',
-        '.CCCC...',
-        '...WWWW.',
-        'RRRR....',
-        '..WWWW..',
-        '....GGGG',
-        '.CCCC...',
-        '........'
+        '................',
+        '................',
+        '....CCCCCC......',
+        '....CCCCCC..RR..',
+        '......WWWWWW....',
+        '..RRRRWWWWWW....',
+        '......WWWWWW....',
+        '......WWWWWW....',
+        '..CCCCWWWWWW....',
+        '..........RRRRRR',
+        '......WWWWWW....',
+        '..GGGGWWWWWW....',
+        '............CCCC',
+        '..RR............',
+        '................',
+        '................'
       ]
     },
     {
@@ -643,17 +1131,32 @@
       category: 'effect',
       rarity: 'legendary',
       gachaEligible: true,
-      desc: 'Anneau arc-en-ciel rotatif ultra net.',
-      palette: { R: '#ff5a36', Y: '#ffd635', G: '#3ee082', C: '#51e9f4', P: '#b44ac0', W: '#ffffff' },
+      desc: 'Étoile prismatique à traînées spectrales.',
+      palette: {
+        W: '#ffffff',
+        R: '#ff5a36',
+        A: '#ffbe2e',
+        G: '#3ee082',
+        C: '#51e9f4',
+        P: '#c87cff'
+      },
       sprite: [
-        '..RRYY..',
-        '.R....G.',
-        'P..WW..G',
-        'P.WWWW.C',
-        'P..WW..C',
-        '.P....C.',
-        '..CCGG..',
-        '........'
+        '.......RR.......',
+        '..P....RR....A..',
+        '...P...AA...A...',
+        '....P..WW..A....',
+        '.....CWWWWC.....',
+        '.CC..WWWWWW..GG.',
+        'CC..CWWWWWWC..GG',
+        '....CWWWWWWC....',
+        '..RR..WWWW..PP..',
+        '.RR..CWWWWC..PP.',
+        '.....A....G.....',
+        '....A..CC..G....',
+        '...A...CC...G...',
+        '.......PP.......',
+        '.......PP.......',
+        '................'
       ]
     },
 
@@ -665,17 +1168,30 @@
       rarity: 'common',
       gachaEligible: false,
       isDefault: true,
-      desc: 'Le boîtier sobre d\'origine.',
-      palette: { G: '#373344', D: '#22202a', K: '#0a090d' },
+      desc: 'Boîtier mat avec vis aux quatre coins.',
+      palette: {
+        K: '#0a090d',
+        B: '#373344',
+        S: '#9b95a8',
+        D: '#1a1822'
+      },
       sprite: [
-        'KKKKKKKK',
-        'KGGGGGGK',
-        'KGDDDDGK',
-        'KGDDDDGK',
-        'KGDDDDGK',
-        'KGDDDDGK',
-        'KGGGGGGK',
-        'KKKKKKKK'
+        'KKKKKKKKKKKKKKKK',
+        'KBBBBBBBBBBBBBBK',
+        'KBSBDDDDDDDDBSBK',
+        'KBBDDDDDDDDDDBBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBDDDDDDDDDDDDBK',
+        'KBBDDDDDDDDDDBBK',
+        'KBSBDDDDDDDDBSBK',
+        'KBBBBBBBBBBBBBBK',
+        'KKKKKKKKKKKKKKKK'
       ]
     },
     {
@@ -684,17 +1200,31 @@
       category: 'frame',
       rarity: 'common',
       gachaEligible: true,
-      desc: 'Style plan d\'architecte bleu nuit.',
-      palette: { B: '#2450a4', C: '#51e9f4', W: '#f3eee4' },
+      desc: 'Papier bleu quadrillé et repères techniques.',
+      palette: {
+        K: '#081326',
+        B: '#0d2244',
+        G: '#17386b',
+        C: '#51e9f4',
+        W: '#f3eee4'
+      },
       sprite: [
-        'CCCCCCCC',
-        'CBBBBBBC',
-        'CBWBBWBC',
-        'CBBBBBBC',
-        'CBWWWWBC',
-        'CBBBBBBC',
-        'CCCCCCCC',
-        '........'
+        'CCCCCCCCCCCCCCCC',
+        'CBBBBBBBBBBBBBBC',
+        'CBCGBGBGBGBGBCBC',
+        'CBGWWWWWWBBBBGBC',
+        'CBCBBBBBBBBBBCBC',
+        'CBGBGBGBGBGBGBGC',
+        'CBCBBBBBBBBBBCBC',
+        'CBGBBBWWWWWWBGBC',
+        'CBCBBBBBBBBBBCBC',
+        'CBGBGBGBGBGBGBGC',
+        'CBCBBBBBBBBBBCBC',
+        'CBGBBBBBBBBBBGBC',
+        'CBCGBGBGBGBGBCBC',
+        'CBBBBBBBBBWWWBBC',
+        'CCCCCCCCCCCCCCCC',
+        'KKKKKKKKKKKKKKKK'
       ]
     },
     {
@@ -703,17 +1233,32 @@
       category: 'frame',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Lueur phosphore vert terminal.',
-      palette: { G: '#3ee082', D: '#102419', K: '#0a090d' },
+      desc: 'Écran phosphore vert à scanlines.',
+      palette: {
+        K: '#0a090d',
+        B: '#4a4d42',
+        S: '#2b2e28',
+        G: '#091f12',
+        L: '#3ee082',
+        D: '#0f3820'
+      },
       sprite: [
-        'GGGGGGGG',
-        'GDDDDDDG',
-        'GDGGGGDG',
-        'GDDDDDDG',
-        'GDGGGGDG',
-        'GDDDDDDG',
-        'GGGGGGGG',
-        '..KKKK..'
+        'KKKKKKKKKKKKKKKK',
+        'KBBBBBBBBBBBBBBK',
+        'KBSSSSSSSSSSSSBK',
+        'KBSKKKKKKKKKKSBK',
+        'KBSKLLLLLLLLKSBK',
+        'KBSKDDDDDDDDKSBK',
+        'KBSKLLLLLLLLKSBK',
+        'KBSKGGGGGGGGKSBK',
+        'KBSKDDDDDDDDKSBK',
+        'KBSKLLLLLLLLKSBK',
+        'KBSKGGGGGGGGKSBK',
+        'KBSKKKKKKKKKKSBK',
+        'KBSSSSSSSSSSSLBK',
+        'KBBBBBBBBBBBBBBK',
+        '..KK........KK..',
+        '................'
       ]
     },
     {
@@ -722,17 +1267,33 @@
       category: 'frame',
       rarity: 'rare',
       gachaEligible: true,
-      desc: 'Tonalités chaudes ambre et cuivre.',
-      palette: { A: '#ffbe2e', O: '#ff5a36', D: '#2a2114' },
+      desc: 'Joues en noyer et vumètre de table de mixage.',
+      palette: {
+        K: '#0a090d',
+        W: '#6b4124',
+        L: '#8c5832',
+        D: '#1f1913',
+        A: '#ffbe2e',
+        G: '#3ee082',
+        R: '#ff5a36'
+      },
       sprite: [
-        'AAAAAAAA',
-        'ADDDDDDA',
-        'ADOAAODA',
-        'ADDDDDDA',
-        'ADOAAODA',
-        'ADDDDDDA',
-        'AAAAAAAA',
-        '........'
+        'KKKKKKKKKKKKKKKK',
+        'KWLKKKKKKKKKKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDGGAAARDKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDAAAAAADKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDDDDDDDDKLWK',
+        'KWLKDADDDDADKLWK',
+        'KWLKKKKKKKKKKLWK',
+        'KKKKKKKKKKKKKKKK',
+        '................'
       ]
     },
     {
@@ -741,17 +1302,31 @@
       category: 'frame',
       rarity: 'epic',
       gachaEligible: true,
-      desc: 'Double contour cyan et néon violet.',
-      palette: { C: '#51e9f4', P: '#b44ac0', D: '#161124' },
+      desc: 'Équerres asymétriques cyan et magenta.',
+      palette: {
+        K: '#0a090d',
+        C: '#51e9f4',
+        M: '#e040fb',
+        D: '#110c1d',
+        G: '#251a3d'
+      },
       sprite: [
-        'CCCCCCCC',
-        'CPPPPPPC',
-        'CPDDDDPC',
-        'CPDDDDPC',
-        'CPDDDDPC',
-        'CPPPPPPC',
-        'CCCCCCCC',
-        '........'
+        'CCCCCCC..KKKKKKK',
+        'CCDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDGDDDDDDDDDDGDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDDDDDDDDDDDDDDK',
+        'CDGDDDDDDDDDDGDK',
+        'CDDDDDDDDDDDDDDK',
+        'KDDDDDDDDDDDDDMM',
+        'KKKKKKK..MMMMMMM',
+        '................'
       ]
     },
     {
@@ -760,17 +1335,35 @@
       category: 'frame',
       rarity: 'legendary',
       gachaEligible: true,
-      desc: 'Bordure prismatique animée.',
-      palette: { R: '#ff5a36', A: '#ffbe2e', G: '#3ee082', C: '#51e9f4', P: '#b44ac0', D: '#181622' },
+      desc: 'Reflet holographique sur plaque sombre.',
+      palette: {
+        K: '#0a090d',
+        S: '#d4d7d9',
+        W: '#ffffff',
+        M: '#4f4b63',
+        D: '#12111b',
+        C: '#51e9f4',
+        P: '#c87cff',
+        G: '#3ee082',
+        A: '#ffbe2e'
+      },
       sprite: [
-        'RRAAGGCC',
-        'PDDDDDDR',
-        'CDDDDDDA',
-        'GDDDDDDG',
-        'ADDDDDDC',
-        'RDDDDDDP',
-        'CCGGAAAP'.replace('AAAP', 'AAPP'),
-        '........'
+        'SSKKKKKKKKKKKKSS',
+        'SKCCCCCCCCCCCCKS',
+        'KCMMMMMMMMMMMMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDWDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMDDDDDDDDDDMPK',
+        'KCMMMMMMMMMMMMPK',
+        'KGGGGGGGGGGGGAAK',
+        'SSKKKKKKKKKKKKSS',
+        '................'
       ]
     },
     {
@@ -779,17 +1372,32 @@
       category: 'frame',
       rarity: 'legendary',
       gachaEligible: false,
-      desc: 'Exclusif fusion : finition or poli.',
-      palette: { Y: '#ffd635', W: '#fff8b8', O: '#ffa800', D: '#261e10' },
+      desc: 'Moulure dorée double épaisseur sur velours.',
+      palette: {
+        K: '#0a090d',
+        W: '#fff4a8',
+        Y: '#ffd635',
+        O: '#cc8800',
+        D: '#241710',
+        V: '#382217'
+      },
       sprite: [
-        'WWYYYYYY',
-        'WDDDDDDY',
-        'YDDDDDDY',
-        'YDDDDDDO',
-        'YDDDDDDO',
-        'YDDDDDDO',
-        'OOOOOOOW',
-        '........'
+        'WWKKKKKKKKKKKKYY',
+        'WYYYYYYYYYYYYYYO',
+        'KYWOOOOOOOOOOOYO',
+        'KYODVVVVVVVVVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVDDDDDDDVDOO',
+        'KYODVVVVVVVVVDOO',
+        'KYOWWWWWWWWWWWOO',
+        'WOOOOOOOOOOOOOOO',
+        'YYKKKKKKKKKKKKOO',
+        '................'
       ]
     }
   ];
@@ -898,37 +1506,60 @@
   function createItemSVG(itemId, size = 32, silhouette = false) {
     const NS = 'http://www.w3.org/2000/svg';
     const item = getItem(itemId);
+    const sprite = item && Array.isArray(item.sprite) ? item.sprite : null;
+    const h = sprite ? sprite.length : 16;
+    const w = sprite && sprite[0] ? sprite[0].length : 16;
+
     const svg = global.document.createElementNS(NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 8 8');
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.setAttribute('width', String(size));
     svg.setAttribute('height', String(size));
     svg.setAttribute('shape-rendering', 'crispEdges');
     svg.setAttribute('aria-hidden', 'true');
     svg.classList.add('pixel-sprite');
 
-    if (!item || !Array.isArray(item.sprite)) {
+    if (!sprite) {
       return svg;
     }
 
-    for (let y = 0; y < item.sprite.length; y++) {
-      const row = item.sprite[y];
-      for (let x = 0; x < row.length; x++) {
+    // Fusionne les pixels consécutifs de même couleur par ligne pour garder un SVG léger et net
+    for (let y = 0; y < h; y++) {
+      const row = sprite[y];
+      let x = 0;
+      while (x < row.length) {
         const ch = row[x];
-        if (ch === '.') continue;
-        const color = silhouette ? '#22202a' : (item.palette[ch] || '#ffffff');
+        if (ch === '.') {
+          x++;
+          continue;
+        }
+        const fill = silhouette
+          ? (ch === 'K' ? '#121018' : '#2a2638')
+          : (item.palette[ch] || '#ffffff');
+
+        let runEnd = x + 1;
+        while (runEnd < row.length && row[runEnd] !== '.') {
+          const nextCh = row[runEnd];
+          const nextFill = silhouette
+            ? (nextCh === 'K' ? '#121018' : '#2a2638')
+            : (item.palette[nextCh] || '#ffffff');
+          if (nextFill !== fill) break;
+          runEnd++;
+        }
+
         const rect = global.document.createElementNS(NS, 'rect');
         rect.setAttribute('x', String(x));
         rect.setAttribute('y', String(y));
-        rect.setAttribute('width', '1');
+        rect.setAttribute('width', String(runEnd - x));
         rect.setAttribute('height', '1');
-        rect.setAttribute('fill', color);
+        rect.setAttribute('fill', fill);
         svg.appendChild(rect);
+        x = runEnd;
       }
     }
     return svg;
   }
 
-  function createBadgeChip(badgeId, size = 14) {
+  function createBadgeChip(badgeId, size = 16) {
     const item = getItem(badgeId);
     if (!item || item.category !== 'badge') return null;
 
