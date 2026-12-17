@@ -154,23 +154,13 @@
   function getWorkshopUnlocks(stats) {
     const s = stats || {};
     const pixelsPlaced = Number(s.pixelsPlaced) || 0;
-    const masksCompleted = Number(s.masksCompleted) || 0;
-    const masks500 = Number(s.masks500) || 0;
-    const masks800 = Number(s.masks800) || 0;
     const unlocks = Config.WORKSHOP.UNLOCKS;
 
     return {
       highlighter: pixelsPlaced >= unlocks.highlighter.pixels,
-      magnet:
-        pixelsPlaced >= unlocks.magnet.pixels &&
-        masksCompleted >= unlocks.magnet.masks,
-      continuous:
-        pixelsPlaced >= unlocks.continuous.pixels &&
-        masks500 >= unlocks.continuous.masks,
-      bucket:
-        pixelsPlaced >= unlocks.bucket.pixels &&
-        masksCompleted >= unlocks.bucket.masks &&
-        masks800 >= unlocks.bucket.masks
+      magnet: pixelsPlaced >= unlocks.magnet.pixels,
+      continuous: pixelsPlaced >= unlocks.continuous.pixels,
+      bucket: pixelsPlaced >= unlocks.bucket.pixels
     };
   }
 

@@ -27,7 +27,7 @@
     RULES: Object.freeze({
       cooldownMs: 0,
       antiSpamMs: 120,
-      quickPickCooldownMs: 350,
+      quickPickCooldownMs: 60,
       allowOverwrite: true,
       radarClusterSize: 64,
       radarLiveWindowMs: 15 * 60 * 1000,
@@ -54,10 +54,10 @@
       BUCKET_MAX_PIXELS: 16,
       BUCKET_COOLDOWN_MS: 10 * 1000,
       UNLOCKS: Object.freeze({
-        highlighter: Object.freeze({ pixels: 3000, masks: 0, minMaskSize: 0 }),
-        magnet: Object.freeze({ pixels: 15000, masks: 1, minMaskSize: 300 }),
-        continuous: Object.freeze({ pixels: 45000, masks: 3, minMaskSize: 500 }),
-        bucket: Object.freeze({ pixels: 100000, masks: 6, minMaskSize: 800 })
+        highlighter: Object.freeze({ pixels: 3000 }),
+        magnet: Object.freeze({ pixels: 15000 }),
+        continuous: Object.freeze({ pixels: 45000 }),
+        bucket: Object.freeze({ pixels: 100000 })
       })
     }),
 

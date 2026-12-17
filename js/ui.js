@@ -1236,7 +1236,7 @@
 
   function quickPickUnderCursor() {
     const now = Date.now();
-    const cooldown = Config.RULES.quickPickCooldownMs || 350;
+    const cooldown = Config.RULES.quickPickCooldownMs || 60;
     if (now - lastQuickPickAt < cooldown) {
       return;
     }
@@ -2022,7 +2022,7 @@
         cost: 'Gratuit',
         unlocked: unlocks.highlighter,
         active: highlighterActive,
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 3 000 px posés`,
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 3 000 px`,
         desc: 'Allume sur ton masque les cases qui ont exactement la couleur que tu as en main.',
         btnLabel: highlighterActive ? 'Couper' : 'Allumer'
       },
@@ -2032,7 +2032,7 @@
         cost: '1 charge · 25s',
         unlocked: unlocks.magnet,
         active: activeTimedTool && activeTimedTool.tool === 'magnet',
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 15 000 px · ${stats.masksCompleted}/1 masque (300+ px)`,
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 15 000 px`,
         desc: 'Clique sur le masque pour poser direct la bonne couleur. Ne touche pas hors masque ni aux pixels des autres.',
         btnLabel: activeTimedTool && activeTimedTool.tool === 'magnet' ? 'Stop' : 'Activer'
       },
@@ -2042,7 +2042,7 @@
         cost: '1 charge · 20s',
         unlocked: unlocks.continuous,
         active: activeTimedTool && activeTimedTool.tool === 'continuous',
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 45 000 px · ${stats.masks500}/3 masques (500+ px)`,
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 45 000 px`,
         desc: 'Garde le clic appuyé pour remplir ton masque en glissant, avec la bonne couleur. Ignore les pixels des autres.',
         btnLabel: activeTimedTool && activeTimedTool.tool === 'continuous' ? 'Stop' : 'Activer'
       },
@@ -2052,7 +2052,7 @@
         cost: '1 charge · 16 px',
         unlocked: unlocks.bucket,
         active: tool === 'bucket',
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 100 000 px · ${stats.masks800}/6 masques (800+ px)`,
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 100 000 px`,
         desc: 'Remplit d\'un clic une petite zone de la même couleur dans ton masque (16 pixels max, sans écraser les autres).',
         btnLabel: tool === 'bucket' ? 'Annuler' : 'Armer'
       }
