@@ -101,6 +101,7 @@
   let bufferCanvas = null;
   let bufferCtx = null;
   let onChangeCallback = () => {};
+  const sharedDecodeCache = new Map();
 
   const state = {
     active: false,
@@ -113,6 +114,8 @@
     height: 32,
     sourceWidth: 32,
     sourceHeight: 32,
+    sharedMaskId: null,
+    title: '',
     pixelGrid: [], // Tableau plat (width * height) de hex #RRGGBB ou null
     pixelRgb: null // Uint8Array (width * height * 3) pour comparaison perceptuelle rapide
   };
@@ -241,6 +244,8 @@
     state.active = true;
     state.sourceWidth = rawW;
     state.sourceHeight = rawH;
+    state.sharedMaskId = customOptions.sharedMaskId || null;
+    state.title = typeof customOptions.title === 'string' ? customOptions.title : '';
 
     const bounds = getGridBounds();
     const defaultW = clamp(rawW, 8, Math.min(96, bounds.width));
@@ -406,9 +411,363 @@
   function clear() {
     sourceCanvas = null;
     state.active = false;
+    state.sharedMaskId = null;
+    state.title = '';
     state.pixelGrid = [];
     state.pixelRgb = null;
     notify();
+  }
+
+  function isColorClose(hexA, hexB) {
+    const a = parseHexRgb(hexA);
+    const b = parseHexRgb(hexB);
+    if (!a || !b) return false;
+    return colorDistance(a[0], a[1], a[2], b[0], b[1], b[2]) <= COLOR_MATCH_TOLERANCE;
+  }
+
+  function isCellConformant(gx, gy, cellColor, maskIdx) {
+    if (!cellColor || !state.pixelRgb) return false;
+    const rgb = parseHexRgb(cellColor);
+    if (!rgb) return false;
+    const off = maskIdx * 3;
+    return (
+      colorDistance(
+        state.pixelRgb[off],
+        state.pixelRgb[off + 1],
+        state.pixelRgb[off + 2],
+        rgb[0],
+        rgb[1],
+        rgb[2]
+      ) <= COLOR_MATCH_TOLERANCE
+    );
+  }
+
+  function getCellInfo(gx, gy, canvasMap) {
+    if (!state.active || !state.pixelRgb) return null;
+    const lx = gx - state.x;
+    const ly = gy - state.y;
+    if (lx < 0 || lx >= state.width || ly < 0 || ly >= state.height) return null;
+    const idx = ly * state.width + lx;
+    const maskColor = state.pixelGrid[idx];
+    if (!maskColor) return null;
+
+    const existing = canvasMap ? canvasMap[`${gx},${gy}`] : null;
+    const conformant = Boolean(existing && existing.color && isCellConformant(gx, gy, existing.color, idx));
+    return { color: maskColor, conformant };
+  }
+
+  function getMaskSignature() {
+    if (!state.active || state.pixelGrid.length === 0) return '';
+    if (state.sharedMaskId) return `shared:${state.sharedMaskId}`;
+
+    let hash = 2166136261;
+    let total = 0;
+    const step = Math.max(1, Math.floor(state.pixelGrid.length / 96));
+    for (let i = 0; i < state.pixelGrid.length; i++) {
+      const hex = state.pixelGrid[i];
+      if (!hex) continue;
+      total++;
+      if (i % step === 0) {
+        for (let c = 1; c < hex.length; c++) {
+          hash ^= hex.charCodeAt(c);
+          hash = Math.imul(hash, 16777619);
+        }
+        hash ^= i & 0xff;
+      }
+    }
+    return `local:${state.x},${state.y},${state.width}x${state.height}:${total}:${(hash >>> 0).toString(36)}`;
+  }
+
+  function estimateDataUrlBytes(dataUrl) {
+    const comma = dataUrl.indexOf(',');
+    if (comma === -1) return dataUrl.length;
+    return dataUrl.length;
+  }
+
+  /**
+   * Prépare une image compacte (< 50 Ko) pour partager le masque actif sur la toile.
+   */
+  function exportForShare() {
+    if (!state.active || !bufferCanvas || state.pixelGrid.length === 0) {
+      return { ok: false, error: 'Chargez d\'abord un masque avant de le partager.' };
+    }
+
+    let totalPixels = 0;
+    for (let i = 0; i < state.pixelGrid.length; i++) {
+      if (state.pixelGrid[i]) totalPixels++;
+    }
+    if (totalPixels === 0) {
+      return { ok: false, error: 'Le masque ne contient aucun pixel opaque.' };
+    }
+
+    const maxBytes = (Config.RULES && Config.RULES.sharedMaskMaxBytes) || 51200;
+    let imageData = bufferCanvas.toDataURL('image/png');
+    if (estimateDataUrlBytes(imageData) > maxBytes) {
+      const webpData = bufferCanvas.toDataURL('image/webp', 0.92);
+      if (webpData.startsWith('data:image/webp;base64,') && estimateDataUrlBytes(webpData) <= maxBytes) {
+        imageData = webpData;
+      }
+    }
+
+    if (estimateDataUrlBytes(imageData) > maxBytes) {
+      return {
+        ok: false,
+        error: 'Masque trop lourd (> 50 Ko). Réduisez sa largeur avant de le partager.'
+      };
+    }
+
+    return {
+      ok: true,
+      x: state.x,
+      y: state.y,
+      width: state.width,
+      height: state.height,
+      imageData,
+      totalPixels
+    };
+  }
+
+  /**
+   * Charge un chantier partagé dans le moteur de masque local.
+   */
+  function loadSharedMask(sharedMask) {
+    return new Promise((resolve, reject) => {
+      if (!sharedMask || !sharedMask.image_data) {
+        reject(new Error('Chantier partagé invalide.'));
+        return;
+      }
+      const img = new global.Image();
+      img.onerror = () => reject(new Error('Impossible de décoder le masque partagé.'));
+      img.onload = () => {
+        applySourceElement(img, sharedMask.width, sharedMask.height, {
+          x: sharedMask.x,
+          y: sharedMask.y,
+          width: sharedMask.width,
+          visible: true,
+          mode: state.mode,
+          opacity: state.opacity,
+          sharedMaskId: sharedMask.id,
+          title: sharedMask.title || ''
+        });
+        resolve(getState());
+      };
+      img.src = sharedMask.image_data;
+    });
+  }
+
+  /**
+   * Calcule la progression locale d'un masque partagé (image décodée mise en cache).
+   */
+  function evaluateSharedMaskProgress(sharedMask, canvasMap, onReady) {
+    if (!sharedMask || !sharedMask.image_data) {
+      return { placed: 0, total: (sharedMask && sharedMask.total_pixels) || 0, percent: 0, ready: true };
+    }
+    const cacheKey = `${sharedMask.id}:${sharedMask.created_at || ''}`;
+    const cached = sharedDecodeCache.get(cacheKey);
+    if (!cached) {
+      const img = new global.Image();
+      img.onload = () => {
+        if (!global.document) return;
+        const c = global.document.createElement('canvas');
+        c.width = sharedMask.width;
+        c.height = sharedMask.height;
+        const cx = c.getContext('2d');
+        cx.imageSmoothingEnabled = false;
+        cx.drawImage(img, 0, 0, sharedMask.width, sharedMask.height);
+        const raw = cx.getImageData(0, 0, sharedMask.width, sharedMask.height).data;
+        const indices = [];
+        const rgbs = [];
+        for (let i = 0; i < sharedMask.width * sharedMask.height; i++) {
+          const idx = i * 4;
+          if (raw[idx + 3] >= 96) {
+            indices.push(i);
+            rgbs.push(raw[idx], raw[idx + 1], raw[idx + 2]);
+          }
+        }
+        sharedDecodeCache.set(cacheKey, {
+          width: sharedMask.width,
+          height: sharedMask.height,
+          indices,
+          rgbs
+        });
+        if (typeof onReady === 'function') onReady();
+      };
+      img.src = sharedMask.image_data;
+      return { placed: 0, total: sharedMask.total_pixels || 0, percent: 0, ready: false };
+    }
+
+    const bounds = getGridBounds();
+    const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
+    const rgbCache = new Map();
+    let total = 0;
+    let placed = 0;
+
+    for (let k = 0; k < cached.indices.length; k++) {
+      const cellIdx = cached.indices[k];
+      const lx = cellIdx % cached.width;
+      const ly = Math.floor(cellIdx / cached.width);
+      const gx = sharedMask.x + lx;
+      const gy = sharedMask.y + ly;
+      if (gx < 0 || gx >= bounds.width || gy < 0 || gy >= bounds.height) continue;
+
+      total++;
+      const cell = map[`${gx},${gy}`];
+      if (!cell || !cell.color) continue;
+
+      const keyHex = cell.color.toUpperCase();
+      let placedRgb = rgbCache.get(keyHex);
+      if (placedRgb === undefined) {
+        placedRgb = parseHexRgb(keyHex);
+        rgbCache.set(keyHex, placedRgb);
+      }
+      if (!placedRgb) continue;
+
+      const rOff = k * 3;
+      const dist = colorDistance(
+        cached.rgbs[rOff],
+        cached.rgbs[rOff + 1],
+        cached.rgbs[rOff + 2],
+        placedRgb[0],
+        placedRgb[1],
+        placedRgb[2]
+      );
+      if (dist <= COLOR_MATCH_TOLERANCE) {
+        placed++;
+      }
+    }
+
+    const percent = total > 0 ? Math.floor((placed / total) * 100) : 0;
+    return { placed, total, percent, ready: true };
+  }
+
+  /**
+   * Retourne les cases restantes du masque correspondant à la couleur sélectionnée (Surligneur).
+   */
+  function getMatchingRemainingCells(targetHex, canvasMap) {
+    if (!state.active || !state.visible || !state.pixelRgb) return [];
+    const targetRgb = parseHexRgb(targetHex);
+    if (!targetRgb) return [];
+
+    const bounds = getGridBounds();
+    const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
+    const result = [];
+
+    for (let ly = 0; ly < state.height; ly++) {
+      const gy = state.y + ly;
+      if (gy < 0 || gy >= bounds.height) continue;
+      for (let lx = 0; lx < state.width; lx++) {
+        const gx = state.x + lx;
+        if (gx < 0 || gx >= bounds.width) continue;
+        const idx = ly * state.width + lx;
+        if (!state.pixelGrid[idx]) continue;
+
+        const off = idx * 3;
+        const mr = state.pixelRgb[off];
+        const mg = state.pixelRgb[off + 1];
+        const mb = state.pixelRgb[off + 2];
+        if (colorDistance(mr, mg, mb, targetRgb[0], targetRgb[1], targetRgb[2]) > COLOR_MATCH_TOLERANCE) {
+          continue;
+        }
+
+        const existing = map[`${gx},${gy}`];
+        if (existing && existing.color && isCellConformant(gx, gy, existing.color, idx)) {
+          continue;
+        }
+
+        result.push({ x: gx, y: gy });
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Remplissage contigu sécurisé dans le masque (plafonné à 16 pixels, ignore les pixels d'autrui).
+   */
+  function getContiguousFillCells(startX, startY, canvasMap, currentUsername, maxCount = 16) {
+    if (!state.active || !state.visible || !state.pixelRgb) {
+      return { ok: false, reason: 'Activez et affichez un masque pour utiliser le Mini-Seau.' };
+    }
+    const lx0 = startX - state.x;
+    const ly0 = startY - state.y;
+    if (lx0 < 0 || lx0 >= state.width || ly0 < 0 || ly0 >= state.height) {
+      return { ok: false, reason: 'Cliquez sur une case du masque.' };
+    }
+    const startIdx = ly0 * state.width + lx0;
+    const startHex = state.pixelGrid[startIdx];
+    if (!startHex) {
+      return { ok: false, reason: 'Cette case du masque est transparente.' };
+    }
+
+    const bounds = getGridBounds();
+    const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
+    const startOff = startIdx * 3;
+    const targetR = state.pixelRgb[startOff];
+    const targetG = state.pixelRgb[startOff + 1];
+    const targetB = state.pixelRgb[startOff + 2];
+
+    const startPixel = map[`${startX},${startY}`];
+    if (startPixel && startPixel.author && startPixel.author !== currentUsername) {
+      return { ok: false, reason: 'Case protégée : appartient à un autre joueur.' };
+    }
+    if (startPixel && startPixel.color && isCellConformant(startX, startY, startPixel.color, startIdx)) {
+      return { ok: false, reason: 'Cette zone est déjà conforme au masque.' };
+    }
+
+    const queue = [[lx0, ly0]];
+    const visited = new Uint8Array(state.width * state.height);
+    visited[startIdx] = 1;
+    const selected = [];
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+
+    let head = 0;
+    while (head < queue.length && selected.length < maxCount) {
+      const [lx, ly] = queue[head++];
+      const gx = state.x + lx;
+      const gy = state.y + ly;
+      if (gx < 0 || gx >= bounds.width || gy < 0 || gy >= bounds.height) continue;
+
+      const idx = ly * state.width + lx;
+      const hex = state.pixelGrid[idx];
+      if (!hex) continue;
+
+      const off = idx * 3;
+      const mr = state.pixelRgb[off];
+      const mg = state.pixelRgb[off + 1];
+      const mb = state.pixelRgb[off + 2];
+      if (colorDistance(mr, mg, mb, targetR, targetG, targetB) > COLOR_MATCH_TOLERANCE) {
+        continue;
+      }
+
+      const existing = map[`${gx},${gy}`];
+      if (existing && existing.author && existing.author !== currentUsername) {
+        continue;
+      }
+      if (existing && existing.color && isCellConformant(gx, gy, existing.color, idx)) {
+        continue;
+      }
+
+      selected.push({ x: gx, y: gy, color: hex });
+
+      for (const [dx, dy] of dirs) {
+        const nx = lx + dx;
+        const ny = ly + dy;
+        if (nx < 0 || nx >= state.width || ny < 0 || ny >= state.height) continue;
+        const nIdx = ny * state.width + nx;
+        if (visited[nIdx]) continue;
+        visited[nIdx] = 1;
+        queue.push([nx, ny]);
+      }
+    }
+
+    if (selected.length === 0) {
+      return { ok: false, reason: 'Aucun pixel remplissable ici.' };
+    }
+    return { ok: true, cells: selected };
   }
 
   function getPixelAt(gx, gy) {
@@ -486,7 +845,9 @@
       x: state.x,
       y: state.y,
       width: state.width,
-      height: state.height
+      height: state.height,
+      sharedMaskId: state.sharedMaskId,
+      title: state.title
     };
   }
 
@@ -508,10 +869,18 @@
     init,
     loadImageFile,
     loadPreset,
+    loadSharedMask,
+    exportForShare,
+    evaluateSharedMaskProgress,
     setOptions,
     center,
     clear,
     getPixelAt,
+    getCellInfo,
+    isColorClose,
+    getMaskSignature,
+    getMatchingRemainingCells,
+    getContiguousFillCells,
     getProgress,
     getState,
     getRenderData

@@ -23,11 +23,16 @@
       '#811E9F', '#B44AC0', '#FF99AA', '#9C6926'
     ]),
 
-    // Règles du jeu (V1 : illimité et écrasement autorisé)
+    // Règles du jeu et limites client/serveur
     RULES: Object.freeze({
       cooldownMs: 0,
       antiSpamMs: 120,
-      allowOverwrite: true
+      quickPickCooldownMs: 350,
+      allowOverwrite: true,
+      radarClusterSize: 64,
+      radarLiveWindowMs: 15 * 60 * 1000,
+      sharedMaskMaxBytes: 51200,
+      sharedMaskMaxActive: 12
     }),
 
     // Paramètres d'affichage du canvas
@@ -39,11 +44,30 @@
       CHECKER_CELL_MIN_ZOOM: 12
     }),
 
-    // Clés de persistance locale (masque modèle, couleurs récentes et caméra)
+    // Outils d'atelier & Condensateur anti-farm
+    WORKSHOP: Object.freeze({
+      MAX_CHARGES: 3,
+      CHARGE_USEFUL_PIXELS: 500,
+      CHARGE_COOLDOWN_MS: 10 * 60 * 1000,
+      MAGNET_DURATION_MS: 25 * 1000,
+      CONTINUOUS_DURATION_MS: 20 * 1000,
+      BUCKET_MAX_PIXELS: 16,
+      BUCKET_COOLDOWN_MS: 10 * 1000,
+      UNLOCKS: Object.freeze({
+        highlighter: Object.freeze({ pixels: 3000, masks: 0, minMaskSize: 0 }),
+        magnet: Object.freeze({ pixels: 15000, masks: 1, minMaskSize: 300 }),
+        continuous: Object.freeze({ pixels: 45000, masks: 3, minMaskSize: 500 }),
+        bucket: Object.freeze({ pixels: 100000, masks: 6, minMaskSize: 800 })
+      })
+    }),
+
+    // Clés de persistance locale (masque, couleurs, caméra, dernière visite, atelier)
     STORAGE_KEYS: Object.freeze({
       MASK: 'pixelwar_mask_v1',
       RECENT_COLORS: 'pixelwar_recent_colors_v1',
-      VIEW: 'pixelwar_view_v1'
+      VIEW: 'pixelwar_view_v1',
+      LAST_VISIT: 'pixelwar_last_visit_v1',
+      WORKSHOP: 'pixelwar_workshop_v1'
     }),
 
     // Configuration publique Supabase (sécurisée par RLS côté Postgres)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pixel War — Atelier</title>
+  <title>Pixel Friends</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
   <script src="js/config.js" defer></script>
@@ -53,6 +53,19 @@
 
   <!-- Contrôles compte & admin (haut droite) -->
   <header class="top-right-controls">
+    <button id="btn-radar" type="button" class="hw-btn hw-btn--radar" title="Radar & zones actives (N)" aria-label="Radar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="4" />
+        <line x1="12" y1="12" x2="18.5" y2="5.5" />
+      </svg>
+      <span>Radar</span>
+      <span id="radar-badge" class="pill-count hidden">0</span>
+    </button>
+    <button id="btn-workshop" type="button" class="hw-btn hw-btn--workshop" title="Outils d'atelier (A)" aria-label="Atelier" aria-expanded="false">
+      <span id="workshop-btn-led" class="led led--guest" aria-hidden="true"></span>
+      <span>Atelier</span>
+    </button>
     <button id="btn-leaderboard" type="button" class="hw-btn hw-btn--leaderboard" title="Classement (L)" aria-label="Classement" aria-expanded="false">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
         <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
@@ -85,6 +98,27 @@
     </div>
   </button>
 
+  <!-- Tiroir Radar « Quoi de neuf ? » (gauche) -->
+  <aside id="radar-panel" class="hw-panel radar-panel hidden" aria-label="Radar des zones actives">
+    <div class="mask-panel__head">
+      <div class="mask-panel__title">
+        <span class="led led--mask" aria-hidden="true"></span>
+        <h2>Radar</h2>
+      </div>
+      <button id="btn-close-radar" type="button" class="icon-close" aria-label="Fermer le radar">&times;</button>
+    </div>
+    <p id="radar-summary" class="muted-text"></p>
+    <div class="radar-toolbar">
+      <button id="btn-radar-halo" type="button" class="hw-btn hw-btn--sm" aria-pressed="false">Halo : OFF</button>
+      <div class="radar-nav">
+        <button id="btn-radar-prev" type="button" class="hw-btn hw-btn--sm" title="Nouveauté précédente">‹ Préc.</button>
+        <span id="radar-nav-index" class="mono-val">0/0</span>
+        <button id="btn-radar-next" type="button" class="hw-btn hw-btn--sm" title="Nouveauté suivante">Suiv. ›</button>
+      </div>
+    </div>
+    <div id="radar-list" class="radar-list"></div>
+  </aside>
+
   <!-- Tiroir Classement (gauche, sous le module coordonnées) -->
   <aside id="leaderboard-panel" class="hw-panel leaderboard-panel hidden" aria-label="Classement des joueurs">
     <div class="mask-panel__head">
@@ -108,75 +142,141 @@
       <button id="btn-close-mask" type="button" class="icon-close" aria-label="Fermer le panneau masque">&times;</button>
     </div>
 
-    <div id="mask-dropzone" class="mask-dropzone">
-      <input id="mask-file-input" type="file" accept="image/*" class="sr-only" />
-      <label for="mask-file-input" class="mask-dropzone__label">
-        <strong>Importer une image</strong>
-        <span>PNG, JPG, GIF ou glisser-déposer</span>
-      </label>
+    <div class="segmented" role="tablist" aria-label="Mode du tiroir masque">
+      <button id="tab-mask-local" type="button" class="seg-btn seg-btn--active" role="tab" aria-selected="true">Mon masque</button>
+      <button id="tab-mask-shared" type="button" class="seg-btn" role="tab" aria-selected="false">
+        Chantiers (<span id="shared-masks-count">0</span>)
+      </button>
     </div>
 
-    <div class="mask-presets">
-      <span class="section-label">Modèles rapides</span>
-      <div class="mask-presets__row">
-        <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="heart">Cœur</button>
-        <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="sword">Épée</button>
-        <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="ghost">Fantôme</button>
+    <div id="mask-local-view" class="mask-view">
+      <div id="mask-dropzone" class="mask-dropzone">
+        <input id="mask-file-input" type="file" accept="image/*" class="sr-only" />
+        <label for="mask-file-input" class="mask-dropzone__label">
+          <strong>Importer une image</strong>
+          <span>PNG, JPG, GIF ou glisser-déposer</span>
+        </label>
+      </div>
+
+      <div class="mask-presets">
+        <span class="section-label">Modèles rapides</span>
+        <div class="mask-presets__row">
+          <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="heart">Cœur</button>
+          <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="sword">Épée</button>
+          <button type="button" class="hw-btn hw-btn--sm" data-mask-preset="ghost">Fantôme</button>
+        </div>
+      </div>
+
+      <div id="mask-controls" class="mask-controls hidden">
+        <div id="mask-progress" class="mask-progress">
+          <div class="mask-progress__head">
+            <span class="section-label">Progression</span>
+            <span id="mask-progress-pct" class="mono-val">0%</span>
+          </div>
+          <div id="mask-progress-track" class="mask-progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="mask-progress-fill" class="mask-progress__fill" style="width: 0%;"></div>
+          </div>
+          <p id="mask-progress-detail" class="muted-text">0 / 0 pixels placés</p>
+        </div>
+
+        <div class="mask-row">
+          <button id="btn-mask-visible" type="button" class="hw-btn hw-btn--sm hw-btn--active" aria-pressed="true">
+            Visible
+          </button>
+          <div class="segmented" role="group" aria-label="Style d'affichage du masque">
+            <button id="btn-mask-mode-overlay" type="button" class="seg-btn seg-btn--active">Calque</button>
+            <button id="btn-mask-mode-dots" type="button" class="seg-btn">Points</button>
+          </div>
+        </div>
+
+        <label class="range-field">
+          <div class="range-field__head">
+            <span class="section-label">Opacité</span>
+            <span id="mask-opacity-val" class="mono-val">55%</span>
+          </div>
+          <input id="mask-opacity" type="range" min="10" max="100" step="5" value="55" />
+        </label>
+
+        <div class="mask-grid-inputs">
+          <label class="num-field">
+            <span>X</span>
+            <input id="mask-x" type="number" min="-99" max="99" value="0" />
+          </label>
+          <label class="num-field">
+            <span>Y</span>
+            <input id="mask-y" type="number" min="-99" max="99" value="0" />
+          </label>
+          <label class="num-field">
+            <span>Largeur</span>
+            <input id="mask-width" type="number" min="1" max="100" value="32" />
+          </label>
+        </div>
+
+        <div class="mask-actions">
+          <button id="btn-mask-move" type="button" class="hw-btn hw-btn--sm">Déplacer</button>
+          <button id="btn-mask-center" type="button" class="hw-btn hw-btn--sm">Centrer</button>
+          <button id="btn-mask-clear" type="button" class="hw-btn hw-btn--sm hw-btn--danger">Retirer</button>
+        </div>
+
+        <form id="mask-share-form" class="mask-share-box">
+          <span class="section-label">Publier comme chantier (1 max · ≤ 50 Ko)</span>
+          <div class="mask-share-row">
+            <input id="mask-share-title" type="text" maxlength="40" placeholder="Nom du chantier…" required />
+            <button id="btn-mask-share" type="submit" class="hw-btn hw-btn--sm">Partager</button>
+          </div>
+        </form>
       </div>
     </div>
 
-    <div id="mask-controls" class="mask-controls hidden">
-      <div id="mask-progress" class="mask-progress">
-        <div class="mask-progress__head">
-          <span class="section-label">Progression</span>
-          <span id="mask-progress-pct" class="mono-val">0%</span>
-        </div>
-        <div id="mask-progress-track" class="mask-progress__track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div id="mask-progress-fill" class="mask-progress__fill" style="width: 0%;"></div>
-        </div>
-        <p id="mask-progress-detail" class="muted-text">0 / 0 pixels placés</p>
-      </div>
-
-      <div class="mask-row">
-        <button id="btn-mask-visible" type="button" class="hw-btn hw-btn--sm hw-btn--active" aria-pressed="true">
-          Visible
-        </button>
-        <div class="segmented" role="group" aria-label="Style d'affichage du masque">
-          <button id="btn-mask-mode-overlay" type="button" class="seg-btn seg-btn--active">Calque</button>
-          <button id="btn-mask-mode-dots" type="button" class="seg-btn">Points</button>
-        </div>
-      </div>
-
-      <label class="range-field">
-        <div class="range-field__head">
-          <span class="section-label">Opacité</span>
-          <span id="mask-opacity-val" class="mono-val">55%</span>
-        </div>
-        <input id="mask-opacity" type="range" min="10" max="100" step="5" value="55" />
-      </label>
-
-      <div class="mask-grid-inputs">
-        <label class="num-field">
-          <span>X</span>
-          <input id="mask-x" type="number" min="-99" max="99" value="0" />
-        </label>
-        <label class="num-field">
-          <span>Y</span>
-          <input id="mask-y" type="number" min="-99" max="99" value="0" />
-        </label>
-        <label class="num-field">
-          <span>Largeur</span>
-          <input id="mask-width" type="number" min="1" max="100" value="32" />
-        </label>
-      </div>
-
-      <div class="mask-actions">
-        <button id="btn-mask-move" type="button" class="hw-btn hw-btn--sm">Déplacer</button>
-        <button id="btn-mask-center" type="button" class="hw-btn hw-btn--sm">Centrer</button>
-        <button id="btn-mask-clear" type="button" class="hw-btn hw-btn--sm hw-btn--danger">Retirer</button>
-      </div>
+    <div id="mask-shared-view" class="mask-view hidden">
+      <p id="shared-masks-summary" class="muted-text"></p>
+      <div id="shared-masks-list" class="shared-masks-list"></div>
     </div>
   </aside>
+
+  <!-- Tiroir flottant Atelier (droite) -->
+  <aside id="workshop-panel" class="hw-panel workshop-panel hidden" aria-label="Outils d'atelier">
+    <div class="mask-panel__head">
+      <div class="mask-panel__title">
+        <span class="led led--approved" aria-hidden="true"></span>
+        <h2>Atelier</h2>
+      </div>
+      <button id="btn-close-workshop" type="button" class="icon-close" aria-label="Fermer l'atelier">&times;</button>
+    </div>
+
+    <div class="capacitor-box">
+      <div class="capacitor-box__head">
+        <span class="section-label">Condensateur d'Atelier</span>
+        <div id="cap-leds" class="cap-leds" aria-label="Charges disponibles">
+          <span class="cap-led"></span>
+          <span class="cap-led"></span>
+          <span class="cap-led"></span>
+        </div>
+      </div>
+      <div class="mask-progress__track mask-progress__track--sm">
+        <div id="cap-progress-fill" class="mask-progress__fill" style="width: 0%;"></div>
+      </div>
+      <div class="capacitor-box__meta">
+        <span id="cap-useful-label" class="muted-text">0 / 500 px utiles</span>
+        <span id="cap-thermal" class="mono-val">Prêt</span>
+      </div>
+    </div>
+
+    <div id="workshop-active-bar" class="workshop-active-bar hidden">
+      <span id="workshop-active-label">Outil actif</span>
+      <span id="workshop-active-timer" class="mono-val">25s</span>
+    </div>
+
+    <div id="workshop-tools-list" class="workshop-tools-list"></div>
+    <p class="muted-text workshop-safety-note">Sécurité anti-destruction : les outils d'atelier ignorent les pixels des autres joueurs.</p>
+  </aside>
+
+  <!-- Pilule flottante d'outil d'atelier actif -->
+  <div id="workshop-active-pill" class="hw-panel workshop-active-pill hidden" role="status">
+    <span class="led led--approved" aria-hidden="true"></span>
+    <span id="workshop-pill-text"></span>
+    <button id="btn-stop-workshop-tool" type="button" class="hw-btn hw-btn--sm">Stop</button>
+  </div>
 
   <!-- Popover Roue des couleurs -->
   <aside id="color-picker-panel" class="hw-panel color-picker-panel hidden" aria-label="Roue des couleurs">

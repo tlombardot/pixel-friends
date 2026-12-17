@@ -15,6 +15,13 @@
   let realtimeChannel = null;
   let canvasCache = {};
   let leaderboardCache = [];
+  let sharedMasksCache = [];
+  let ownWorkshopStats = {
+    masks500: 0,
+    masks800: 0,
+    masksCompleted: 0,
+    lastBucketAt: 0
+  };
   let currentUser = null;
   const cellWriteSeq = new Map();
   let onlineCount = 0;
@@ -35,7 +42,9 @@
     onPresenceChange: () => {},
     onPixelError: () => {},
     onGridResize: () => {},
-    onLeaderboardChange: () => {}
+    onLeaderboardChange: () => {},
+    onSharedMasksChange: () => {},
+    onOwnStatsChange: () => {}
   };
 
   function getPresenceKey() {
@@ -156,7 +165,7 @@
 
     const { data, error } = await sb
       .from('player_stats')
-      .select('user_id, username, pixels_placed')
+      .select('user_id, username, pixels_placed, masks_completed, last_bucket_at')
       .order('pixels_placed', { ascending: false })
       .order('username', { ascending: true })
       .limit(50);
@@ -165,6 +174,61 @@
       leaderboardCache = sortLeaderboard(data.slice());
     }
     return leaderboardCache;
+  }
+
+  async function loadOwnWorkshopStats() {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      ownWorkshopStats = { masks500: 0, masks800: 0, masksCompleted: 0, lastBucketAt: 0 };
+      return ownWorkshopStats;
+    }
+
+    const [{ data: statsRow }, { data: completedRows }] = await Promise.all([
+      sb
+        .from('player_stats')
+        .select('pixels_placed, masks_completed, last_bucket_at')
+        .eq('user_id', currentUser.id)
+        .maybeSingle(),
+      sb
+        .from('completed_masks')
+        .select('total_pixels')
+        .eq('user_id', currentUser.id)
+    ]);
+
+    let m500 = 0;
+    let m800 = 0;
+    if (Array.isArray(completedRows)) {
+      for (const r of completedRows) {
+        if ((r.total_pixels || 0) >= 500) m500++;
+        if ((r.total_pixels || 0) >= 800) m800++;
+      }
+    }
+
+    ownWorkshopStats = {
+      masks500: m500,
+      masks800: m800,
+      masksCompleted: statsRow ? Number(statsRow.masks_completed || 0) : 0,
+      lastBucketAt: statsRow && statsRow.last_bucket_at ? Date.parse(statsRow.last_bucket_at) : 0
+    };
+    return ownWorkshopStats;
+  }
+
+  async function loadSharedMasks() {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      sharedMasksCache = [];
+      return sharedMasksCache;
+    }
+
+    const { data, error } = await sb
+      .from('shared_masks')
+      .select('id, creator_id, creator_name, title, x, y, width, height, image_data, total_pixels, created_at')
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      sharedMasksCache = data;
+    }
+    return sharedMasksCache;
   }
 
   function subscribeRealtime() {
@@ -264,7 +328,9 @@
           const entry = {
             user_id: row.user_id,
             username: row.username,
-            pixels_placed: row.pixels_placed
+            pixels_placed: row.pixels_placed,
+            masks_completed: row.masks_completed || 0,
+            last_bucket_at: row.last_bucket_at || null
           };
           if (idx >= 0) {
             leaderboardCache[idx] = entry;
@@ -272,7 +338,21 @@
             leaderboardCache.push(entry);
           }
           sortLeaderboard(leaderboardCache);
+          if (currentUser && row.user_id === currentUser.id) {
+            ownWorkshopStats.masksCompleted = entry.masks_completed;
+            if (entry.last_bucket_at) {
+              ownWorkshopStats.lastBucketAt = Date.parse(entry.last_bucket_at);
+            }
+            callbacks.onOwnStatsChange(getCurrentUserStats());
+          }
           callbacks.onLeaderboardChange(getLeaderboard());
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shared_masks' },
+        () => {
+          loadSharedMasks().then((list) => callbacks.onSharedMasksChange(list.slice()));
         }
       )
       .subscribe((status) => {
@@ -330,15 +410,22 @@
       if (!session || !session.user) {
         if (currentUser !== null) {
           currentUser = null;
+          sharedMasksCache = [];
+          ownWorkshopStats = { masks500: 0, masks800: 0, masksCompleted: 0, lastBucketAt: 0 };
           callbacks.onUserChange(null);
+          callbacks.onSharedMasksChange([]);
+          callbacks.onOwnStatsChange(getCurrentUserStats());
         }
         return;
       }
       const uid = session.user.id;
       if (!currentUser || currentUser.id !== uid) {
-        fetchOwnProfile(uid).then((profile) => {
+        fetchOwnProfile(uid).then(async (profile) => {
           currentUser = profile;
+          await Promise.all([loadSharedMasks(), loadOwnWorkshopStats()]);
           callbacks.onUserChange(currentUser);
+          callbacks.onSharedMasksChange(getSharedMasks());
+          callbacks.onOwnStatsChange(getCurrentUserStats());
         });
       }
     });
@@ -366,7 +453,13 @@
       });
     }
 
-    await Promise.all([loadCanvasSettings(), loadAllPixels(), loadLeaderboard()]);
+    await Promise.all([
+      loadCanvasSettings(),
+      loadAllPixels(),
+      loadLeaderboard(),
+      loadSharedMasks(),
+      loadOwnWorkshopStats()
+    ]);
     subscribeRealtime();
   }
 
@@ -588,6 +681,9 @@
     }
 
     currentUser = profile;
+    await Promise.all([loadSharedMasks(), loadOwnWorkshopStats()]);
+    callbacks.onSharedMasksChange(getSharedMasks());
+    callbacks.onOwnStatsChange(getCurrentUserStats());
     return { ok: true, user: profile };
   }
 
@@ -644,9 +740,13 @@
   async function clearCurrentSession() {
     const sb = getClient();
     currentUser = null;
+    sharedMasksCache = [];
+    ownWorkshopStats = { masks500: 0, masks800: 0, masksCompleted: 0, lastBucketAt: 0 };
     if (sb) {
       await sb.auth.signOut();
     }
+    callbacks.onSharedMasksChange([]);
+    callbacks.onOwnStatsChange(getCurrentUserStats());
   }
 
   function getOnlineCount() {
@@ -657,6 +757,225 @@
     return realtimeState;
   }
 
+  function getSharedMasks() {
+    return sharedMasksCache.slice();
+  }
+
+  async function publishSharedMask({ title, x, y, width, height, imageData, totalPixels }) {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      return { ok: false, error: 'Compte validé requis pour partager un masque.' };
+    }
+    const cleanTitle = typeof title === 'string' ? title.trim().slice(0, 40) : '';
+    if (!cleanTitle) {
+      return { ok: false, error: 'Donnez un nom à votre chantier (1 à 40 car.).' };
+    }
+
+    const { data, error } = await sb
+      .from('shared_masks')
+      .upsert(
+        {
+          creator_id: currentUser.id,
+          creator_name: currentUser.username,
+          title: cleanTitle,
+          x: Math.round(x),
+          y: Math.round(y),
+          width: Math.round(width),
+          height: Math.round(height),
+          image_data: imageData,
+          total_pixels: Math.round(totalPixels)
+        },
+        { onConflict: 'creator_id' }
+      )
+      .select('id, creator_id, creator_name, title, x, y, width, height, image_data, total_pixels, created_at')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Impossible de publier le chantier.' };
+    }
+
+    await loadSharedMasks();
+    callbacks.onSharedMasksChange(getSharedMasks());
+    return { ok: true, sharedMask: data };
+  }
+
+  async function deleteSharedMask(maskId) {
+    const sb = getClient();
+    if (!sb || !currentUser) return { ok: false, error: 'Connexion requise.' };
+
+    const { error } = await sb.from('shared_masks').delete().eq('id', maskId);
+    if (error) {
+      return { ok: false, error: error.message || 'Impossible de supprimer ce chantier.' };
+    }
+
+    sharedMasksCache = sharedMasksCache.filter((m) => m.id !== maskId);
+    callbacks.onSharedMasksChange(getSharedMasks());
+    return { ok: true };
+  }
+
+  function getCurrentUserStats() {
+    if (!currentUser) {
+      return { pixelsPlaced: 0, masksCompleted: 0, masks500: 0, masks800: 0, lastBucketAt: 0 };
+    }
+    const lbRow = leaderboardCache.find((r) => r.user_id === currentUser.id);
+    return {
+      pixelsPlaced: lbRow ? Number(lbRow.pixels_placed || 0) : 0,
+      masksCompleted: Math.max(
+        ownWorkshopStats.masksCompleted,
+        lbRow ? Number(lbRow.masks_completed || 0) : 0
+      ),
+      masks500: ownWorkshopStats.masks500,
+      masks800: ownWorkshopStats.masks800,
+      lastBucketAt: ownWorkshopStats.lastBucketAt
+    };
+  }
+
+  async function claimMaskCompletion(maskKey, totalPixels, x, y, width, height) {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) return { ok: false };
+
+    const { data, error } = await sb.rpc('claim_mask_completion', {
+      p_mask_key: maskKey,
+      p_total_pixels: totalPixels,
+      p_x: x,
+      p_y: y,
+      p_width: width,
+      p_height: height
+    });
+
+    if (error || !data) {
+      return { ok: false, error: error && error.message };
+    }
+
+    ownWorkshopStats.masksCompleted = Number(data.masks_completed || ownWorkshopStats.masksCompleted);
+    ownWorkshopStats.masks500 = Number(data.masks_500 || ownWorkshopStats.masks500);
+    ownWorkshopStats.masks800 = Number(data.masks_800 || ownWorkshopStats.masks800);
+    callbacks.onOwnStatsChange(getCurrentUserStats());
+    return { ok: true, ...data };
+  }
+
+  async function placePixelBatch(cells) {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      return { ok: false, error: 'Compte validé requis.' };
+    }
+
+    const { data, error } = await sb.rpc('place_pixel_batch', {
+      p_pixels: cells
+    });
+
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Échec du Mini-Seau.' };
+    }
+
+    const placed = Array.isArray(data.placed) ? data.placed : [];
+    const now = Date.now();
+    for (const item of placed) {
+      canvasCache[`${item.x},${item.y}`] = {
+        color: item.color,
+        author: currentUser.username,
+        updatedAt: now
+      };
+    }
+    if (placed.length > 0) {
+      ownWorkshopStats.lastBucketAt = now;
+      callbacks.onOwnStatsChange(getCurrentUserStats());
+    }
+
+    return { ok: true, placed, skipped: Number(data.skipped || 0) };
+  }
+
+  /**
+   * Regroupe côté client (0 requête) les pixels récents en clusters 64×64 pour le Radar.
+   */
+  function getRadarData(sinceTs) {
+    const now = Date.now();
+    const blockSize = (Config.RULES && Config.RULES.radarClusterSize) || 64;
+    const liveCutoff = now - ((Config.RULES && Config.RULES.radarLiveWindowMs) || 15 * 60 * 1000);
+    const visitCutoff = Number.isFinite(sinceTs) && sinceTs > 0 ? sinceTs : liveCutoff;
+    const scanCutoff = Math.min(liveCutoff, visitCutoff);
+
+    const clusterMap = new Map();
+    const recentPixels = [];
+
+    for (const [key, pixel] of Object.entries(canvasCache)) {
+      if (!pixel || !pixel.updatedAt || pixel.updatedAt < scanCutoff) continue;
+      const comma = key.indexOf(',');
+      if (comma === -1) continue;
+      const x = Number(key.slice(0, comma));
+      const y = Number(key.slice(comma + 1));
+      if (!Number.isInteger(x) || !Number.isInteger(y)) continue;
+
+      if (pixel.updatedAt >= visitCutoff && recentPixels.length < 2000) {
+        recentPixels.push({ x, y, updatedAt: pixel.updatedAt });
+      }
+
+      const bx = Math.floor(x / blockSize);
+      const by = Math.floor(y / blockSize);
+      const bKey = `${bx},${by}`;
+      let c = clusterMap.get(bKey);
+      if (!c) {
+        c = {
+          key: bKey,
+          bx,
+          by,
+          sumX: 0,
+          sumY: 0,
+          count: 0,
+          liveCount: 0,
+          sinceVisitCount: 0,
+          latestAt: 0,
+          authors: new Map()
+        };
+        clusterMap.set(bKey, c);
+      }
+      c.sumX += x;
+      c.sumY += y;
+      c.count += 1;
+      if (pixel.updatedAt >= liveCutoff) c.liveCount += 1;
+      if (pixel.updatedAt >= visitCutoff) c.sinceVisitCount += 1;
+      if (pixel.updatedAt > c.latestAt) c.latestAt = pixel.updatedAt;
+      if (pixel.author) {
+        c.authors.set(pixel.author, (c.authors.get(pixel.author) || 0) + 1);
+      }
+    }
+
+    const clusters = [];
+    for (const c of clusterMap.values()) {
+      let topAuthor = 'Anonyme';
+      let topCount = -1;
+      for (const [author, cnt] of c.authors.entries()) {
+        if (cnt > topCount) {
+          topCount = cnt;
+          topAuthor = author;
+        }
+      }
+      clusters.push({
+        key: c.key,
+        centerX: Math.round(c.sumX / c.count),
+        centerY: Math.round(c.sumY / c.count),
+        count: c.count,
+        liveCount: c.liveCount,
+        sinceVisitCount: c.sinceVisitCount,
+        latestAt: c.latestAt,
+        topAuthor,
+        isLive: c.liveCount > 0
+      });
+    }
+
+    clusters.sort((a, b) => {
+      if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
+      if (b.count !== a.count) return b.count - a.count;
+      return b.latestAt - a.latestAt;
+    });
+
+    return {
+      clusters: clusters.slice(0, 20),
+      recentPixels,
+      totalNew: recentPixels.length
+    };
+  }
+
   PixelWar.Storage = {
     init,
     getGridSize,
@@ -665,6 +984,13 @@
     getOnlineCount,
     getRealtimeState,
     getLeaderboard,
+    getCurrentUserStats,
+    claimMaskCompletion,
+    placePixelBatch,
+    getSharedMasks,
+    publishSharedMask,
+    deleteSharedMask,
+    getRadarData,
     getCanvas,
     getPixel,
     savePixel,

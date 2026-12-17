@@ -28,7 +28,7 @@
     viewportWidth: 0,
     viewportHeight: 0,
     showGrid: true,
-    tool: 'draw', // 'draw' | 'eraser' | 'pipette' | 'move-mask'
+    tool: 'draw', // 'draw' | 'eraser' | 'pipette' | 'move-mask' | 'pan' | 'magnet' | 'continuous' | 'bucket'
     selectedColor: Config.PALETTE[0],
     hoverX: null,
     hoverY: null,
@@ -40,6 +40,9 @@
     maskDragStartGridY: 0,
     maskOriginX: 0,
     maskOriginY: 0,
+    isContinuousPainting: false,
+    continuousPointerId: null,
+    lastContinuousCellKey: null,
     spacePressed: false,
     panStartX: 0,
     panStartY: 0,
@@ -48,11 +51,17 @@
     activePointers: new Set(),
     pendingClick: null,
     animations: [],
+    showRecentHalo: false,
+    recentHaloPixels: [],
+    highlightCells: [],
+    cameraAnim: null,
     rafId: null
   };
 
   let callbacks = {
     onPlacePixel: () => false,
+    onContinuousPaint: () => false,
+    onBucketFill: () => false,
     onErasePixel: () => false,
     onPickColor: () => {},
     onHoverCell: () => {},
@@ -219,6 +228,7 @@
   }
 
   function applyZoomAt(factor, anchorX, anchorY) {
+    state.cameraAnim = null;
     const nextScale = Math.min(
       Config.CANVAS.MAX_ZOOM,
       Math.max(Config.CANVAS.MIN_ZOOM, state.scale * factor)
@@ -382,8 +392,85 @@
     }
   }
 
+  function renderRecentHalo(now) {
+    if (!state.showRecentHalo || state.recentHaloPixels.length === 0) return false;
+    const pulse = 0.55 + 0.35 * Math.sin(now / 260);
+    const w = state.viewportWidth;
+    const h = state.viewportHeight;
+    const markerSize = Math.max(5, state.scale);
+    const pad = (markerSize - state.scale) / 2;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 190, 46, ${pulse.toFixed(2)})`;
+    ctx.fillStyle = `rgba(255, 190, 46, ${(pulse * 0.22).toFixed(2)})`;
+    ctx.lineWidth = state.scale >= 6 ? 2 : 1.5;
+
+    for (const pt of state.recentHaloPixels) {
+      const px = state.offsetX + pt.x * state.scale - pad;
+      const py = state.offsetY + pt.y * state.scale - pad;
+      if (px + markerSize < 0 || py + markerSize < 0 || px > w || py > h) continue;
+      if (state.scale < 4) {
+        ctx.fillRect(px, py, markerSize, markerSize);
+      }
+      ctx.strokeRect(px, py, markerSize, markerSize);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function renderHighlightCells(now) {
+    if (state.highlightCells.length === 0) return false;
+    const pulse = 0.5 + 0.45 * Math.sin(now / 200);
+    const w = state.viewportWidth;
+    const h = state.viewportHeight;
+    const size = Math.max(3, state.scale);
+    const pad = (size - state.scale) / 2;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(62, 224, 130, ${(pulse * 0.24).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(62, 224, 130, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = state.scale >= 8 ? 2 : 1;
+
+    for (const cell of state.highlightCells) {
+      const px = state.offsetX + cell.x * state.scale - pad;
+      const py = state.offsetY + cell.y * state.scale - pad;
+      if (px + size < 0 || py + size < 0 || px > w || py > h) continue;
+      ctx.fillRect(px, py, size, size);
+      ctx.strokeRect(px, py, size, size);
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function stepCameraAnimation(now) {
+    const anim = state.cameraAnim;
+    if (!anim) return false;
+
+    const rawT = (now - anim.startTime) / anim.duration;
+    const t = Math.min(1, Math.max(0, rawT));
+    const ease = 1 - Math.pow(1 - t, 3);
+
+    const curScale = anim.startScale + (anim.targetScale - anim.startScale) * ease;
+    const curCenterX = anim.startCenterX + (anim.targetCenterX - anim.startCenterX) * ease;
+    const curCenterY = anim.startCenterY + (anim.targetCenterY - anim.startCenterY) * ease;
+
+    state.scale = curScale;
+    state.offsetX = state.viewportWidth / 2 - curCenterX * state.scale;
+    state.offsetY = state.viewportHeight / 2 - curCenterY * state.scale;
+    callbacks.onZoomChange(state.scale);
+
+    if (t >= 1) {
+      state.cameraAnim = null;
+      scheduleSaveView();
+      return false;
+    }
+    return true;
+  }
+
   function render() {
     if (!ctx) return;
+    const now = global.performance.now();
+    const animatingCamera = stepCameraAnimation(now);
     const dpr = global.devicePixelRatio || 1;
     const w = state.viewportWidth;
     const h = state.viewportHeight;
@@ -526,8 +613,13 @@
       ctx.strokeRect(hx + 1, hy + 1, Math.max(1, hs - 2), Math.max(1, hs - 2));
     }
 
-    // Animations de pose 1 par 1
-    renderPlacementAnimations(global.performance.now());
+    // Animations de pose 1 par 1 & surcouches actives (Radar / Surligneur / Caméra)
+    renderPlacementAnimations(now);
+    const animatingHalo = renderRecentHalo(now);
+    const animatingHighlight = renderHighlightCells(now);
+    if (animatingCamera || animatingHalo || animatingHighlight) {
+      scheduleRender();
+    }
   }
 
   function bindEvents() {
@@ -568,6 +660,7 @@
 
       if (isRightOrMiddle || isSpaceOrHandPan) {
         e.preventDefault();
+        state.cameraAnim = null;
         state.isPanning = true;
         state.panPointerId = e.pointerId;
         state.panStartX = e.clientX;
@@ -580,6 +673,7 @@
       }
 
       if (e.button !== 0 || !e.isPrimary) return;
+      state.cameraAnim = null;
 
       if (state.tool === 'move-mask' && PixelWar.Mask) {
         const maskState = PixelWar.Mask.getState();
@@ -597,6 +691,18 @@
       if (state.activePointers.size > 1) return;
 
       const cell = updateHoverFromEvent(e);
+
+      if (state.tool === 'continuous') {
+        state.isContinuousPainting = true;
+        state.continuousPointerId = e.pointerId;
+        state.lastContinuousCellKey = null;
+        state.pendingClick = null;
+        if (cell) {
+          state.lastContinuousCellKey = `${cell.x},${cell.y}`;
+          callbacks.onContinuousPaint(cell.x, cell.y);
+        }
+        return;
+      }
 
       // Enregistre l'appui : si on glisse > 6px, bascule en déplacement fluide sans poser de pixel
       state.pendingClick = {
@@ -624,6 +730,18 @@
         const dx = g.x - state.maskDragStartGridX;
         const dy = g.y - state.maskDragStartGridY;
         callbacks.onMoveMask(state.maskOriginX + dx, state.maskOriginY + dy);
+        return;
+      }
+
+      if (state.isContinuousPainting && e.pointerId === state.continuousPointerId) {
+        const cell = updateHoverFromEvent(e);
+        if (cell) {
+          const key = `${cell.x},${cell.y}`;
+          if (key !== state.lastContinuousCellKey) {
+            state.lastContinuousCellKey = key;
+            callbacks.onContinuousPaint(cell.x, cell.y);
+          }
+        }
         return;
       }
 
@@ -668,6 +786,11 @@
         state.isMovingMask = false;
         state.maskDragPointerId = null;
       }
+      if (state.isContinuousPainting && e.pointerId === state.continuousPointerId) {
+        state.isContinuousPainting = false;
+        state.continuousPointerId = null;
+        state.lastContinuousCellKey = null;
+      }
 
       if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
         const click = state.pendingClick;
@@ -692,7 +815,9 @@
             );
           } else if (state.tool === 'eraser') {
             callbacks.onErasePixel(cell.x, cell.y);
-          } else if (state.tool === 'draw') {
+          } else if (state.tool === 'bucket') {
+            callbacks.onBucketFill(cell.x, cell.y);
+          } else if (state.tool === 'draw' || state.tool === 'magnet') {
             callbacks.onPlacePixel(cell.x, cell.y);
           }
         }
@@ -713,6 +838,11 @@
       if (state.isMovingMask && e.pointerId === state.maskDragPointerId) {
         state.isMovingMask = false;
         state.maskDragPointerId = null;
+      }
+      if (state.isContinuousPainting && e.pointerId === state.continuousPointerId) {
+        state.isContinuousPainting = false;
+        state.continuousPointerId = null;
+        state.lastContinuousCellKey = null;
       }
     });
 
@@ -751,6 +881,9 @@
       state.panPointerId = null;
       state.isMovingMask = false;
       state.maskDragPointerId = null;
+      state.isContinuousPainting = false;
+      state.continuousPointerId = null;
+      state.lastContinuousCellKey = null;
       state.activePointers.clear();
       state.pendingClick = null;
       updateCursor();
@@ -860,6 +993,7 @@
    * Déplace la caméra de (dx, dy) pixels écran (flèches du clavier).
    */
   function panBy(dx, dy) {
+    state.cameraAnim = null;
     state.offsetX += dx;
     state.offsetY += dy;
     scheduleSaveView();
@@ -867,9 +1001,48 @@
   }
 
   /**
+   * Téléporte la caméra en douceur vers une coordonnée (gx, gy) de la toile.
+   */
+  function panToGrid(gx, gy, targetScale) {
+    const startCenterX = (state.viewportWidth / 2 - state.offsetX) / state.scale;
+    const startCenterY = (state.viewportHeight / 2 - state.offsetY) / state.scale;
+    const clampedTargetScale = Math.min(
+      Config.CANVAS.MAX_ZOOM,
+      Math.max(
+        Config.CANVAS.MIN_ZOOM,
+        Number.isFinite(targetScale) ? targetScale : Math.max(state.scale, 12)
+      )
+    );
+
+    state.cameraAnim = {
+      startCenterX,
+      startCenterY,
+      targetCenterX: gx + 0.5,
+      targetCenterY: gy + 0.5,
+      startScale: state.scale,
+      targetScale: clampedTargetScale,
+      startTime: global.performance.now(),
+      duration: 360
+    };
+    scheduleRender();
+  }
+
+  function setRecentHalo(enabled, pixels) {
+    state.showRecentHalo = Boolean(enabled);
+    state.recentHaloPixels = Array.isArray(pixels) ? pixels : [];
+    scheduleRender();
+  }
+
+  function setHighlightCells(cells) {
+    state.highlightCells = Array.isArray(cells) ? cells : [];
+    scheduleRender();
+  }
+
+  /**
    * Centre la toile dans le viewport en adaptant le niveau de zoom initial.
    */
   function centerView(persist = false) {
+    state.cameraAnim = null;
     const padding = 120;
     const availW = Math.max(200, state.viewportWidth - padding);
     const availH = Math.max(200, state.viewportHeight - padding - 80);
@@ -942,12 +1115,12 @@
   }
 
   function setTool(tool) {
-    if (tool === 'pipette' || tool === 'move-mask' || tool === 'eraser' || tool === 'pan') {
-      state.tool = tool;
-    } else {
-      state.tool = 'draw';
-    }
+    const allowed = ['pipette', 'move-mask', 'eraser', 'pan', 'magnet', 'continuous', 'bucket'];
+    state.tool = allowed.includes(tool) ? tool : 'draw';
     state.pendingClick = null;
+    state.isContinuousPainting = false;
+    state.continuousPointerId = null;
+    state.lastContinuousCellKey = null;
     updateCursor();
     scheduleRender();
   }
@@ -982,6 +1155,9 @@
     getPixelColor,
     zoomBy,
     panBy,
+    panToGrid,
+    setRecentHalo,
+    setHighlightCells,
     centerView,
     restoreView,
     setGridVisible,

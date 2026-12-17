@@ -391,6 +391,276 @@ body {
   gap: 8px;
 }
 
+/* Tiroirs Radar & Classement (gauche) */
+.radar-panel,
+.leaderboard-panel {
+  top: 72px;
+  left: 14px;
+  width: 280px;
+  max-height: calc(100vh - 176px);
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.radar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.radar-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.radar-list,
+.shared-masks-list,
+.workshop-tools-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.radar-row,
+.shared-mask-card,
+.workshop-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.radar-row {
+  cursor: pointer;
+  text-align: left;
+  color: var(--text-main);
+  font: inherit;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.radar-row:hover {
+  border-color: var(--amber);
+  background: #1f1b24;
+}
+
+.radar-row--live {
+  border-color: rgba(62, 224, 130, 0.55);
+}
+
+.radar-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.radar-row__zone {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.radar-row__count {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mint);
+}
+
+.radar-row__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.mask-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mask-share-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 2px solid var(--well);
+}
+
+.mask-share-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+
+.shared-mask-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shared-mask-card__title {
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-mask-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.shared-mask-card__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.shared-mask-card__actions .hw-btn {
+  flex: 1;
+}
+
+/* Tiroir Atelier (droite) */
+.workshop-panel {
+  top: 64px;
+  right: 14px;
+  width: 296px;
+  max-height: calc(100vh - 168px);
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.capacitor-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.capacitor-box__head,
+.capacitor-box__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cap-leds {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cap-led {
+  width: 14px;
+  height: 8px;
+  background: #221f2b;
+  border: 1px solid var(--ink);
+  border-radius: 1px;
+}
+
+.cap-led--full {
+  background: var(--mint);
+  box-shadow: 0 0 6px rgba(62, 224, 130, 0.45);
+}
+
+.workshop-active-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  background: #172b21;
+  border: 2px solid var(--mint);
+  border-radius: var(--radius);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mint);
+}
+
+.workshop-tool-card--active {
+  border-color: var(--mint);
+  background: #14211b;
+}
+
+.workshop-tool-card--locked {
+  opacity: 0.72;
+}
+
+.workshop-tool-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.workshop-tool-card__name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.workshop-tool-card__cost {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.workshop-tool-card__desc {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.workshop-safety-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.workshop-active-pill {
+  bottom: 92px;
+  left: 14px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #172b21;
+  border-color: var(--mint);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--mint);
+}
+
 /* Tiroir Classement (gauche) */
 .leaderboard-panel {
   top: 72px;
@@ -1484,9 +1754,16 @@ input:focus {
   }
 
   .mask-panel,
+  .workshop-panel,
+  .radar-panel,
   .leaderboard-panel {
     width: calc(100vw - 28px);
     max-height: 55vh;
+  }
+
+  .workshop-active-pill {
+    bottom: 136px;
+    left: 14px;
   }
 
   .pending-banner {

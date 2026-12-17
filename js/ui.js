@@ -19,12 +19,27 @@
   let lastHover = { x: null, y: null };
   const recentLocalActions = new Map();
   let lastActionAt = 0;
+  let lastQuickPickAt = 0;
   let toastTimer = null;
   let maskProgressTimer = null;
+  let radarRefreshTimer = null;
+  let sharedMasksRenderTimer = null;
   let pendingConfirmKey = null;
   let pendingConfirmTimer = null;
   let realtimeStatus = 'connecting';
   let onlineCount = 0;
+
+  // Radar « Quoi de neuf ? »
+  let sessionLastVisitTs = 0;
+  let radarData = { clusters: [], recentPixels: [], totalNew: 0 };
+  let radarHaloEnabled = false;
+  let radarNavIndex = -1;
+
+  // Atelier & Condensateur
+  let highlighterActive = false;
+  let activeTimedTool = null; // { tool: 'magnet' | 'continuous', expiresAt: number }
+  let workshopTickTimer = null;
+  const claimedMaskSigs = new Set();
 
   const dom = {};
 
@@ -42,6 +57,33 @@
     dom.hoverMaskHex = document.getElementById('hover-mask-hex');
 
     dom.pendingBanner = document.getElementById('pending-banner');
+    dom.btnRadar = document.getElementById('btn-radar');
+    dom.radarBadge = document.getElementById('radar-badge');
+    dom.radarPanel = document.getElementById('radar-panel');
+    dom.btnCloseRadar = document.getElementById('btn-close-radar');
+    dom.radarSummary = document.getElementById('radar-summary');
+    dom.btnRadarHalo = document.getElementById('btn-radar-halo');
+    dom.btnRadarPrev = document.getElementById('btn-radar-prev');
+    dom.radarNavIndex = document.getElementById('radar-nav-index');
+    dom.btnRadarNext = document.getElementById('btn-radar-next');
+    dom.radarList = document.getElementById('radar-list');
+
+    dom.btnWorkshop = document.getElementById('btn-workshop');
+    dom.workshopBtnLed = document.getElementById('workshop-btn-led');
+    dom.workshopPanel = document.getElementById('workshop-panel');
+    dom.btnCloseWorkshop = document.getElementById('btn-close-workshop');
+    dom.capLeds = document.getElementById('cap-leds');
+    dom.capProgressFill = document.getElementById('cap-progress-fill');
+    dom.capUsefulLabel = document.getElementById('cap-useful-label');
+    dom.capThermal = document.getElementById('cap-thermal');
+    dom.workshopActiveBar = document.getElementById('workshop-active-bar');
+    dom.workshopActiveLabel = document.getElementById('workshop-active-label');
+    dom.workshopActiveTimer = document.getElementById('workshop-active-timer');
+    dom.workshopToolsList = document.getElementById('workshop-tools-list');
+    dom.workshopActivePill = document.getElementById('workshop-active-pill');
+    dom.workshopPillText = document.getElementById('workshop-pill-text');
+    dom.btnStopWorkshopTool = document.getElementById('btn-stop-workshop-tool');
+
     dom.btnLeaderboard = document.getElementById('btn-leaderboard');
     dom.leaderboardPanel = document.getElementById('leaderboard-panel');
     dom.btnCloseLeaderboard = document.getElementById('btn-close-leaderboard');
@@ -81,9 +123,16 @@
     dom.btnDismissUpdate = document.getElementById('btn-dismiss-update');
     dom.toast = document.getElementById('toast');
 
-    // Tiroir Masque
+    // Tiroir Masque & Chantiers partagés
     dom.maskPanel = document.getElementById('mask-panel');
     dom.btnCloseMask = document.getElementById('btn-close-mask');
+    dom.tabMaskLocal = document.getElementById('tab-mask-local');
+    dom.tabMaskShared = document.getElementById('tab-mask-shared');
+    dom.sharedMasksCount = document.getElementById('shared-masks-count');
+    dom.maskLocalView = document.getElementById('mask-local-view');
+    dom.maskSharedView = document.getElementById('mask-shared-view');
+    dom.sharedMasksSummary = document.getElementById('shared-masks-summary');
+    dom.sharedMasksList = document.getElementById('shared-masks-list');
     dom.maskDropzone = document.getElementById('mask-dropzone');
     dom.maskFileInput = document.getElementById('mask-file-input');
     dom.maskControls = document.getElementById('mask-controls');
@@ -106,6 +155,9 @@
     dom.btnMaskMove = document.getElementById('btn-mask-move');
     dom.btnMaskCenter = document.getElementById('btn-mask-center');
     dom.btnMaskClear = document.getElementById('btn-mask-clear');
+    dom.maskShareForm = document.getElementById('mask-share-form');
+    dom.maskShareTitle = document.getElementById('mask-share-title');
+    dom.btnMaskShare = document.getElementById('btn-mask-share');
 
     // Modale Compte
     dom.accountModal = document.getElementById('account-modal');
@@ -400,17 +452,30 @@
     dom.btnEraser.setAttribute('aria-pressed', String(tool === 'eraser'));
     dom.btnMaskMove.classList.toggle('hw-btn--active', tool === 'move-mask');
     dom.btnMask.classList.toggle('keycap--active', !dom.maskPanel.classList.contains('hidden'));
+    if (dom.btnWorkshop) {
+      dom.btnWorkshop.classList.toggle(
+        'hw-btn--active',
+        !dom.workshopPanel.classList.contains('hidden') ||
+          Boolean(activeTimedTool) ||
+          tool === 'bucket'
+      );
+    }
+    if (dom.btnRadar) {
+      dom.btnRadar.classList.toggle('hw-btn--active', !dom.radarPanel.classList.contains('hidden'));
+    }
   }
 
   function applyColorSelection(color, updateHsvFromHex = true) {
     selectedColor = color.toUpperCase();
     Canvas.setSelectedColor(selectedColor);
 
+    const currentTool = Canvas.getTool();
     if (
-      Canvas.getTool() === 'pipette' ||
-      Canvas.getTool() === 'move-mask' ||
-      Canvas.getTool() === 'eraser' ||
-      Canvas.getTool() === 'pan'
+      currentTool === 'pipette' ||
+      currentTool === 'move-mask' ||
+      currentTool === 'eraser' ||
+      currentTool === 'pan' ||
+      currentTool === 'bucket'
     ) {
       Canvas.setTool('draw');
       syncToolButtons();
@@ -439,6 +504,9 @@
 
     if (!dom.colorPickerPanel.classList.contains('hidden')) {
       renderColorWheel();
+    }
+    if (highlighterActive) {
+      refreshHighlighterOverlay();
     }
   }
 
@@ -591,6 +659,31 @@
     dom.maskPillPct.textContent = `${percent}%`;
     dom.maskPillFill.style.width = `${percent}%`;
     dom.maskProgressPill.classList.toggle('mask-progress--done', isDone);
+
+    if (isDone && total >= 300) {
+      const user = Storage.getCurrentUser();
+      const sig = Mask.getMaskSignature();
+      if (user && user.approved && sig && !claimedMaskSigs.has(sig)) {
+        claimedMaskSigs.add(sig);
+        Storage.claimMaskCompletion(
+          sig,
+          total,
+          maskState.x,
+          maskState.y,
+          maskState.width,
+          maskState.height
+        ).then((res) => {
+          if (res && res.credited) {
+            showToast(`Masque validé ! Chantiers terminés : ${res.masks_completed}`, 'success');
+            renderWorkshopPanel();
+          }
+        });
+      }
+    }
+
+    if (highlighterActive) {
+      refreshHighlighterOverlay();
+    }
   }
 
   function scheduleMaskProgressUpdate() {
@@ -598,6 +691,7 @@
     maskProgressTimer = global.setTimeout(() => {
       maskProgressTimer = null;
       updateMaskProgress();
+      scheduleSharedMasksRender();
     }, 250);
   }
 
@@ -607,6 +701,9 @@
     if (!maskState.active) {
       if (Canvas.getTool() === 'move-mask') {
         Canvas.setTool('draw');
+      }
+      if (highlighterActive) {
+        Canvas.setHighlightCells([]);
       }
       syncToolButtons();
       updateMaskProgress();
@@ -693,6 +790,8 @@
       dom.adminBadge.classList.add('hidden');
     }
     renderLeaderboard();
+    renderWorkshopPanel();
+    renderSharedMasksList();
 
     if (!user) {
       dom.accountAuthView.classList.remove('hidden');
@@ -921,11 +1020,66 @@
     }
   }
 
+  function commitSinglePixel(x, y, colorToPlace, user, maskMeta) {
+    const wasNonConformant =
+      Boolean(maskMeta && !maskMeta.conformant && Mask.isColorClose(colorToPlace, maskMeta.color));
+
+    recordLocalAction(`${x},${y}`, colorToPlace);
+    Storage.savePixel(x, y, colorToPlace, user.username);
+    Canvas.setPixel(x, y, colorToPlace, true, 'place');
+
+    if (wasNonConformant) {
+      const chargeRes = Rules.recordUsefulPixel(user.id, x, y);
+      if (chargeRes.charged) {
+        showToast('Condensateur chargé (+1 charge d\'atelier) !', 'success');
+      }
+      renderWorkshopPanel();
+    }
+
+    updateMaskProgress();
+    scheduleRadarRefresh();
+
+    if (lastHover.x === x && lastHover.y === y) {
+      updateHoverTooltip(x, y);
+    }
+  }
+
   function handlePlacePixel(x, y) {
     const user = Storage.getCurrentUser();
     const existingPixel = Storage.getPixel(x, y);
-    const verdict = Rules.canPlacePixel(user, x, y, existingPixel);
+    const tool = Canvas.getTool();
+    const maskMeta = Mask.getCellInfo(x, y, Storage.getCanvas());
 
+    if (tool === 'magnet') {
+      if (!activeTimedTool || activeTimedTool.tool !== 'magnet' || Date.now() >= activeTimedTool.expiresAt) {
+        stopActiveWorkshopTool();
+      } else {
+        if (!maskMeta) {
+          showToast('Pinceau Aimanté : cliquez dans le masque.', 'info');
+          return false;
+        }
+        if (maskMeta.conformant) {
+          return false;
+        }
+        const toolVerdict = Rules.canToolPlacePixel(user, x, y, existingPixel);
+        if (!toolVerdict.allowed) {
+          showToast(toolVerdict.reason, 'warning');
+          return false;
+        }
+
+        const now = Date.now();
+        if (now - lastActionAt < (Config.RULES.antiSpamMs || 0)) {
+          return false;
+        }
+        lastActionAt = now;
+
+        applyColorSelection(maskMeta.color, true);
+        commitSinglePixel(x, y, maskMeta.color, user, maskMeta);
+        return true;
+      }
+    }
+
+    const verdict = Rules.canPlacePixel(user, x, y, existingPixel);
     if (!verdict.allowed) {
       showToast(verdict.reason, 'warning');
       return false;
@@ -937,14 +1091,107 @@
     }
     lastActionAt = now;
 
-    recordLocalAction(`${x},${y}`, selectedColor);
+    commitSinglePixel(x, y, selectedColor, user, maskMeta);
+    return true;
+  }
 
-    Storage.savePixel(x, y, selectedColor, user.username);
-    Canvas.setPixel(x, y, selectedColor, true, 'place');
-    updateMaskProgress();
+  function handleContinuousPaint(x, y) {
+    if (!activeTimedTool || activeTimedTool.tool !== 'continuous' || Date.now() >= activeTimedTool.expiresAt) {
+      stopActiveWorkshopTool();
+      return false;
+    }
 
-    if (lastHover.x === x && lastHover.y === y) {
-      updateHoverTooltip(x, y);
+    const user = Storage.getCurrentUser();
+    const maskMeta = Mask.getCellInfo(x, y, Storage.getCanvas());
+    if (!maskMeta || maskMeta.conformant) {
+      return false;
+    }
+
+    const existingPixel = Storage.getPixel(x, y);
+    const verdict = Rules.canToolPlacePixel(user, x, y, existingPixel);
+    if (!verdict.allowed) {
+      if (verdict.reason && verdict.reason.includes('Protégé')) {
+        showToast(verdict.reason, 'warning');
+      }
+      return false;
+    }
+
+    const now = Date.now();
+    if (now - lastActionAt < (Config.RULES.antiSpamMs || 0)) {
+      return false;
+    }
+    lastActionAt = now;
+
+    applyColorSelection(maskMeta.color, true);
+    commitSinglePixel(x, y, maskMeta.color, user, maskMeta);
+    return true;
+  }
+
+  async function handleBucketFill(x, y) {
+    const user = Storage.getCurrentUser();
+    if (!user || !user.approved) {
+      showToast('Compte validé requis pour utiliser le Mini-Seau.', 'warning');
+      Canvas.setTool('draw');
+      syncToolButtons();
+      return false;
+    }
+
+    const stats = Storage.getCurrentUserStats();
+    const unlocks = Rules.getWorkshopUnlocks(stats);
+    if (!unlocks.bucket) {
+      showToast('Mini-Seau encore verrouillé.', 'warning');
+      Canvas.setTool('draw');
+      syncToolButtons();
+      return false;
+    }
+
+    const cap = Rules.getWorkshopState(user.id);
+    if (cap.charges < 1) {
+      showToast('Aucune charge de Condensateur disponible.', 'warning');
+      Canvas.setTool('draw');
+      syncToolButtons();
+      return false;
+    }
+
+    if (stats.lastBucketAt && Date.now() - stats.lastBucketAt < Config.WORKSHOP.BUCKET_COOLDOWN_MS) {
+      const waitSec = Math.ceil((Config.WORKSHOP.BUCKET_COOLDOWN_MS - (Date.now() - stats.lastBucketAt)) / 1000);
+      showToast(`Mini-Seau en refroidissement (${waitSec}s).`, 'warning');
+      return false;
+    }
+
+    const fill = Mask.getContiguousFillCells(
+      x,
+      y,
+      Storage.getCanvas(),
+      user.username,
+      Config.WORKSHOP.BUCKET_MAX_PIXELS
+    );
+    if (!fill.ok) {
+      showToast(fill.reason, 'warning');
+      return false;
+    }
+
+    Canvas.setTool('draw');
+    syncToolButtons();
+
+    const res = await Storage.placePixelBatch(fill.cells);
+    if (!res.ok) {
+      showToast(res.error || 'Échec du Mini-Seau.', 'warning');
+      return false;
+    }
+
+    if (res.placed.length > 0) {
+      Rules.consumeWorkshopCharge(user.id);
+      for (const item of res.placed) {
+        recordLocalAction(`${item.x},${item.y}`, item.color);
+        Canvas.setPixel(item.x, item.y, item.color, true, 'place');
+      }
+      updateMaskProgress();
+      scheduleRadarRefresh();
+      renderWorkshopPanel();
+      showToast(`Mini-Seau : ${res.placed.length} pixel${res.placed.length > 1 ? 's' : ''} posé${res.placed.length > 1 ? 's' : ''} !`, 'success');
+    } else {
+      showToast('Aucune case disponible (zone protégée).', 'info');
     }
     return true;
   }
@@ -970,10 +1217,12 @@
     lastActionAt = now;
 
     recordLocalAction(`${x},${y}`, null);
+    Rules.recordErasedCell(user.id, x, y);
 
     Storage.erasePixel(x, y);
     Canvas.setPixel(x, y, Config.DEFAULT_COLOR, true, 'erase');
     updateMaskProgress();
+    scheduleRadarRefresh();
 
     if (lastHover.x === x && lastHover.y === y) {
       updateHoverTooltip(x, y);
@@ -990,6 +1239,13 @@
   }
 
   function quickPickUnderCursor() {
+    const now = Date.now();
+    const cooldown = Config.RULES.quickPickCooldownMs || 350;
+    if (now - lastQuickPickAt < cooldown) {
+      return;
+    }
+    lastQuickPickAt = now;
+
     if (lastHover.x === null || lastHover.y === null) {
       showToast('Survolez un pixel puis appuyez sur P.', 'info');
       return;
@@ -1036,6 +1292,9 @@
       typeof forceOpen === 'boolean'
         ? forceOpen
         : dom.maskPanel.classList.contains('hidden');
+    if (willOpen && !dom.workshopPanel.classList.contains('hidden')) {
+      dom.workshopPanel.classList.add('hidden');
+    }
     dom.maskPanel.classList.toggle('hidden', !willOpen);
     if (!willOpen && Canvas.getTool() === 'move-mask') {
       Canvas.setTool('draw');
@@ -1045,6 +1304,131 @@
     }
     syncToolButtons();
     updateMaskProgress();
+  }
+
+  function setMaskTab(tab) {
+    const isLocal = tab === 'local';
+    dom.tabMaskLocal.classList.toggle('seg-btn--active', isLocal);
+    dom.tabMaskShared.classList.toggle('seg-btn--active', !isLocal);
+    dom.tabMaskLocal.setAttribute('aria-selected', String(isLocal));
+    dom.tabMaskShared.setAttribute('aria-selected', String(!isLocal));
+    dom.maskLocalView.classList.toggle('hidden', !isLocal);
+    dom.maskSharedView.classList.toggle('hidden', isLocal);
+    if (!isLocal) {
+      renderSharedMasksList();
+    }
+  }
+
+  function scheduleSharedMasksRender() {
+    if (sharedMasksRenderTimer !== null) return;
+    sharedMasksRenderTimer = global.setTimeout(() => {
+      sharedMasksRenderTimer = null;
+      if (!dom.maskSharedView.classList.contains('hidden')) {
+        renderSharedMasksList();
+      }
+    }, 300);
+  }
+
+  function renderSharedMasksList() {
+    if (!dom.sharedMasksList || !dom.sharedMasksCount || !dom.sharedMasksSummary) return;
+    const list = Storage.getSharedMasks();
+    const user = Storage.getCurrentUser();
+    dom.sharedMasksCount.textContent = String(list.length);
+
+    if (!user || !user.approved) {
+      dom.sharedMasksSummary.textContent = 'Connectez-vous avec un compte validé pour voir et charger les chantiers partagés.';
+      dom.sharedMasksList.innerHTML = '';
+      return;
+    }
+
+    const maxActive = Config.RULES.sharedMaskMaxActive || 12;
+    dom.sharedMasksSummary.textContent = `${list.length} / ${maxActive} chantiers actifs sur la toile`;
+    dom.sharedMasksList.innerHTML = '';
+
+    if (list.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'muted-text';
+      empty.textContent = 'Aucun chantier partagé pour le moment.';
+      dom.sharedMasksList.appendChild(empty);
+      return;
+    }
+
+    const canvasMap = Storage.getCanvas();
+    for (const item of list) {
+      const progress = Mask.evaluateSharedMaskProgress(item, canvasMap, scheduleSharedMasksRender);
+      const card = document.createElement('div');
+      card.className = 'shared-mask-card';
+
+      const head = document.createElement('div');
+      head.className = 'shared-mask-card__head';
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'shared-mask-card__title';
+      titleEl.textContent = item.title;
+
+      const pctEl = document.createElement('span');
+      pctEl.className = 'mono-val';
+      pctEl.textContent = `${progress.percent}%`;
+
+      head.append(titleEl, pctEl);
+
+      const meta = document.createElement('div');
+      meta.className = 'shared-mask-card__meta';
+      meta.textContent = `Par ${item.creator_name} · (${item.x}, ${item.y}) · ${item.width}×${item.height}`;
+
+      const track = document.createElement('div');
+      track.className = 'mask-progress__track mask-progress__track--sm';
+      const fill = document.createElement('div');
+      fill.className = 'mask-progress__fill';
+      fill.style.width = `${progress.percent}%`;
+      track.appendChild(fill);
+
+      const actions = document.createElement('div');
+      actions.className = 'shared-mask-card__actions';
+
+      const loadBtn = document.createElement('button');
+      loadBtn.type = 'button';
+      loadBtn.className = 'hw-btn hw-btn--sm';
+      loadBtn.textContent = 'Aller & Charger';
+      loadBtn.addEventListener('click', async () => {
+        try {
+          await Mask.loadSharedMask(item);
+          setMaskTab('local');
+          Canvas.panToGrid(
+            item.x + Math.floor(item.width / 2),
+            item.y + Math.floor(item.height / 2),
+            Math.max(8, Math.min(20, Math.round(420 / Math.max(item.width, item.height))))
+          );
+          showToast(`Chantier "${item.title}" chargé !`, 'success');
+        } catch (err) {
+          showToast(err.message || 'Impossible de charger ce chantier.', 'warning');
+        }
+      });
+      actions.appendChild(loadBtn);
+
+      if (user.id === item.creator_id || user.role === 'admin') {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'hw-btn hw-btn--sm hw-btn--danger';
+        delBtn.textContent = 'Retirer';
+        delBtn.addEventListener('click', () => {
+          requestConfirm(`delmask:${item.id}`, delBtn, 'Confirmer ?', async () => {
+            delBtn.disabled = true;
+            const res = await Storage.deleteSharedMask(item.id);
+            if (!res.ok) {
+              showToast(res.error, 'warning');
+              delBtn.disabled = false;
+              return;
+            }
+            showToast('Chantier retiré.', 'info');
+          });
+        });
+        actions.appendChild(delBtn);
+      }
+
+      card.append(head, meta, track, actions);
+      dom.sharedMasksList.appendChild(card);
+    }
   }
 
   function toggleGridUI() {
@@ -1232,6 +1616,541 @@
       Mask.clear();
       showToast('Masque retiré.', 'info');
     });
+
+    if (dom.tabMaskLocal && dom.tabMaskShared) {
+      dom.tabMaskLocal.addEventListener('click', () => setMaskTab('local'));
+      dom.tabMaskShared.addEventListener('click', () => setMaskTab('shared'));
+    }
+
+    if (dom.maskShareForm) {
+      dom.maskShareForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const user = Storage.getCurrentUser();
+        if (!user || !user.approved) {
+          showToast('Connectez-vous avec un compte validé pour partager.', 'warning');
+          return;
+        }
+        const exported = Mask.exportForShare();
+        if (!exported.ok) {
+          showToast(exported.error, 'warning');
+          return;
+        }
+
+        dom.btnMaskShare.disabled = true;
+        const res = await Storage.publishSharedMask({
+          title: dom.maskShareTitle.value,
+          x: exported.x,
+          y: exported.y,
+          width: exported.width,
+          height: exported.height,
+          imageData: exported.imageData,
+          totalPixels: exported.totalPixels
+        });
+        dom.btnMaskShare.disabled = false;
+
+        if (!res.ok) {
+          showToast(res.error, 'warning');
+          return;
+        }
+
+        dom.maskShareTitle.value = '';
+        setMaskTab('shared');
+        showToast('Chantier partagé sur la toile !', 'success');
+      });
+    }
+  }
+
+  // --- Radar « Quoi de neuf ? » (100% client) ---
+  function formatRelativeTime(ts) {
+    if (!ts) return '—';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return `il y a ${diffSec}s`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `il y a ${diffMin} min`;
+    const diffH = Math.floor(diffMin / 60);
+    if (diffH < 24) return `il y a ${diffH}h`;
+    const diffD = Math.floor(diffH / 24);
+    return `il y a ${diffD}j`;
+  }
+
+  function initLastVisitMemory() {
+    try {
+      const raw = global.localStorage.getItem(Config.STORAGE_KEYS.LAST_VISIT);
+      const parsed = raw ? Number(raw) : 0;
+      sessionLastVisitTs = Number.isFinite(parsed) && parsed > 0
+        ? parsed
+        : Date.now() - (Config.RULES.radarLiveWindowMs || 15 * 60 * 1000);
+    } catch (_) {
+      sessionLastVisitTs = Date.now() - (Config.RULES.radarLiveWindowMs || 15 * 60 * 1000);
+    }
+
+    const persistVisit = () => {
+      try {
+        global.localStorage.setItem(Config.STORAGE_KEYS.LAST_VISIT, String(Date.now()));
+      } catch (_) {
+        // Ignore les restrictions de stockage local
+      }
+    };
+    global.addEventListener('pagehide', persistVisit);
+    global.addEventListener('beforeunload', persistVisit);
+  }
+
+  function getRadarTargets() {
+    if (radarData.recentPixels.length > 0) {
+      return radarData.recentPixels;
+    }
+    return radarData.clusters.map((c) => ({ x: c.centerX, y: c.centerY }));
+  }
+
+  function refreshRadarData() {
+    radarData = Storage.getRadarData(sessionLastVisitTs);
+    if (radarHaloEnabled) {
+      Canvas.setRecentHalo(true, radarData.recentPixels);
+    }
+    if (dom.radarBadge) {
+      const badgeCount = radarData.clusters.length;
+      dom.radarBadge.textContent = String(badgeCount);
+      dom.radarBadge.classList.toggle('hidden', badgeCount === 0);
+    }
+    if (!dom.radarPanel.classList.contains('hidden')) {
+      renderRadarPanel();
+    }
+  }
+
+  function scheduleRadarRefresh() {
+    if (radarRefreshTimer !== null) return;
+    radarRefreshTimer = global.setTimeout(() => {
+      radarRefreshTimer = null;
+      refreshRadarData();
+    }, 400);
+  }
+
+  function renderRadarPanel() {
+    if (!dom.radarList || !dom.radarSummary) return;
+    const targets = getRadarTargets();
+    if (radarNavIndex >= targets.length) radarNavIndex = targets.length - 1;
+
+    dom.radarNavIndex.textContent =
+      targets.length > 0
+        ? `${radarNavIndex >= 0 ? radarNavIndex + 1 : 0}/${targets.length}`
+        : '0/0';
+    dom.btnRadarPrev.disabled = targets.length === 0;
+    dom.btnRadarNext.disabled = targets.length === 0;
+
+    dom.btnRadarHalo.textContent = radarHaloEnabled ? 'Halo : ON' : 'Halo : OFF';
+    dom.btnRadarHalo.classList.toggle('hw-btn--active', radarHaloEnabled);
+    dom.btnRadarHalo.setAttribute('aria-pressed', String(radarHaloEnabled));
+
+    const liveClusters = radarData.clusters.filter((c) => c.isLive).length;
+    dom.radarSummary.textContent = `${liveClusters} zone${liveClusters > 1 ? 's' : ''} en direct (15 min) · ${radarData.totalNew} nouveauté${radarData.totalNew > 1 ? 's' : ''}`;
+
+    dom.radarList.innerHTML = '';
+    if (radarData.clusters.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'muted-text';
+      empty.textContent = 'Aucune activité récente détectée depuis votre dernière visite.';
+      dom.radarList.appendChild(empty);
+      return;
+    }
+
+    for (const cluster of radarData.clusters) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = cluster.isLive ? 'radar-row radar-row--live' : 'radar-row';
+
+      const top = document.createElement('div');
+      top.className = 'radar-row__top';
+
+      const zone = document.createElement('span');
+      zone.className = 'radar-row__zone';
+      zone.textContent = cluster.isLive
+        ? `EN DIRECT · (${cluster.centerX}, ${cluster.centerY})`
+        : `Zone (${cluster.centerX}, ${cluster.centerY})`;
+
+      const count = document.createElement('span');
+      count.className = 'radar-row__count';
+      count.textContent = `${cluster.count} px`;
+
+      top.append(zone, count);
+
+      const meta = document.createElement('div');
+      meta.className = 'radar-row__meta';
+      const authorSpan = document.createElement('span');
+      authorSpan.textContent = `Par ${cluster.topAuthor}`;
+      const timeSpan = document.createElement('span');
+      timeSpan.textContent = formatRelativeTime(cluster.latestAt);
+      meta.append(authorSpan, timeSpan);
+
+      btn.append(top, meta);
+      btn.addEventListener('click', () => {
+        Canvas.panToGrid(cluster.centerX, cluster.centerY, 12);
+      });
+      dom.radarList.appendChild(btn);
+    }
+  }
+
+  function stepRadarNavigation(delta) {
+    const targets = getRadarTargets();
+    if (targets.length === 0) {
+      showToast('Aucune nouveauté à parcourir.', 'info');
+      return;
+    }
+    if (!radarHaloEnabled) {
+      radarHaloEnabled = true;
+      Canvas.setRecentHalo(true, radarData.recentPixels);
+    }
+    radarNavIndex =
+      radarNavIndex < 0
+        ? delta > 0
+          ? 0
+          : targets.length - 1
+        : (radarNavIndex + delta + targets.length) % targets.length;
+    const pt = targets[radarNavIndex];
+    Canvas.panToGrid(pt.x, pt.y, 16);
+    renderRadarPanel();
+  }
+
+  function toggleRadar(forceOpen) {
+    const willOpen =
+      typeof forceOpen === 'boolean'
+        ? forceOpen
+        : dom.radarPanel.classList.contains('hidden');
+    if (willOpen && !dom.leaderboardPanel.classList.contains('hidden')) {
+      toggleLeaderboard(false);
+    }
+    dom.radarPanel.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+      refreshRadarData();
+      renderRadarPanel();
+    } else {
+      focusCanvas();
+    }
+    syncToolButtons();
+  }
+
+  // --- Atelier & Condensateur ---
+  function formatDurationShort(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    return min > 0 ? `${min}m ${String(sec).padStart(2, '0')}s` : `${sec}s`;
+  }
+
+  function refreshHighlighterOverlay() {
+    if (!highlighterActive) {
+      Canvas.setHighlightCells([]);
+      return;
+    }
+    const cells = Mask.getMatchingRemainingCells(selectedColor, Storage.getCanvas());
+    Canvas.setHighlightCells(cells);
+  }
+
+  function stopActiveWorkshopTool(silent = false) {
+    const hadTimed = Boolean(activeTimedTool);
+    activeTimedTool = null;
+    if (Canvas.getTool() === 'magnet' || Canvas.getTool() === 'continuous' || Canvas.getTool() === 'bucket') {
+      Canvas.setTool('draw');
+    }
+    syncToolButtons();
+    renderWorkshopPanel();
+    if (hadTimed && !silent) {
+      showToast('Boost d\'atelier terminé.', 'info');
+    }
+  }
+
+  function activateWorkshopTool(toolId) {
+    const user = Storage.getCurrentUser();
+    if (!user || !user.approved) {
+      showToast('Connectez-vous avec un compte validé pour utiliser l\'Atelier.', 'warning');
+      return;
+    }
+
+    const stats = Storage.getCurrentUserStats();
+    const unlocks = Rules.getWorkshopUnlocks(stats);
+
+    if (toolId === 'highlighter') {
+      if (!unlocks.highlighter) {
+        showToast('Débloqué à 3 000 pixels posés.', 'warning');
+        return;
+      }
+      highlighterActive = !highlighterActive;
+      refreshHighlighterOverlay();
+      renderWorkshopPanel();
+      showToast(
+        highlighterActive
+          ? 'Surligneur activé sur la couleur sélectionnée.'
+          : 'Surligneur désactivé.',
+        'info'
+      );
+      return;
+    }
+
+    if (!Mask.getState().active) {
+      showToast('Chargez d\'abord un masque modèle pour cet outil.', 'warning');
+      return;
+    }
+
+    if (toolId === 'bucket') {
+      if (!unlocks.bucket) {
+        showToast('Mini-Seau verrouillé.', 'warning');
+        return;
+      }
+      if (Canvas.getTool() === 'bucket') {
+        Canvas.setTool('draw');
+        syncToolButtons();
+        renderWorkshopPanel();
+        return;
+      }
+      const cap = Rules.getWorkshopState(user.id);
+      if (cap.charges < 1) {
+        showToast('Aucune charge disponible dans le Condensateur.', 'warning');
+        return;
+      }
+      if (stats.lastBucketAt && Date.now() - stats.lastBucketAt < Config.WORKSHOP.BUCKET_COOLDOWN_MS) {
+        const waitSec = Math.ceil((Config.WORKSHOP.BUCKET_COOLDOWN_MS - (Date.now() - stats.lastBucketAt)) / 1000);
+        showToast(`Mini-Seau en refroidissement (${waitSec}s).`, 'warning');
+        return;
+      }
+      activeTimedTool = null;
+      Canvas.setTool('bucket');
+      syncToolButtons();
+      renderWorkshopPanel();
+      showToast('Mini-Seau armé : cliquez une zone du masque (max 16 px).', 'info');
+      return;
+    }
+
+    const isMagnet = toolId === 'magnet';
+    const isContinuous = toolId === 'continuous';
+    if (!isMagnet && !isContinuous) return;
+
+    if (isMagnet && !unlocks.magnet) {
+      showToast('Pinceau Aimanté verrouillé.', 'warning');
+      return;
+    }
+    if (isContinuous && !unlocks.continuous) {
+      showToast('Tracé Continu verrouillé.', 'warning');
+      return;
+    }
+
+    if (activeTimedTool && activeTimedTool.tool === toolId) {
+      stopActiveWorkshopTool(true);
+      showToast('Outil désactivé.', 'info');
+      return;
+    }
+
+    if (!Rules.consumeWorkshopCharge(user.id)) {
+      showToast('Aucune charge disponible dans le Condensateur.', 'warning');
+      return;
+    }
+
+    const duration = isMagnet
+      ? Config.WORKSHOP.MAGNET_DURATION_MS
+      : Config.WORKSHOP.CONTINUOUS_DURATION_MS;
+    activeTimedTool = {
+      tool: toolId,
+      expiresAt: Date.now() + duration
+    };
+    Canvas.setTool(toolId);
+    syncToolButtons();
+    renderWorkshopPanel();
+    showToast(
+      isMagnet
+        ? 'Pinceau Aimanté actif (25s) : cliquez sur le masque.'
+        : 'Tracé Continu actif (20s) : glissez sur le masque.',
+      'success'
+    );
+  }
+
+  function renderWorkshopPanel() {
+    if (!dom.workshopToolsList || !dom.capLeds || !dom.capProgressFill || !dom.capUsefulLabel || !dom.capThermal) {
+      return;
+    }
+
+    const user = Storage.getCurrentUser();
+    const stats = Storage.getCurrentUserStats();
+    const unlocks = Rules.getWorkshopUnlocks(stats);
+    const cap = Rules.getWorkshopState(user ? user.id : null);
+
+    const leds = dom.capLeds.querySelectorAll('.cap-led');
+    leds.forEach((led, idx) => {
+      led.classList.toggle('cap-led--full', idx < cap.charges);
+    });
+
+    const pct = Math.min(100, Math.floor((cap.usefulPixels / cap.usefulTarget) * 100));
+    dom.capProgressFill.style.width = `${pct}%`;
+    dom.capUsefulLabel.textContent =
+      cap.charges >= cap.maxCharges
+        ? 'Batterie pleine (3 / 3)'
+        : `${cap.usefulPixels} / ${cap.usefulTarget} px utiles`;
+
+    if (cap.charges >= cap.maxCharges) {
+      dom.capThermal.textContent = 'MAX';
+    } else if (cap.cooldownRemainingMs > 0) {
+      dom.capThermal.textContent = `Thermique ${formatDurationShort(cap.cooldownRemainingMs)}`;
+    } else {
+      dom.capThermal.textContent = 'Prêt';
+    }
+
+    if (dom.workshopBtnLed) {
+      dom.workshopBtnLed.className = 'led';
+      if (activeTimedTool || highlighterActive || Canvas.getTool() === 'bucket') {
+        dom.workshopBtnLed.classList.add('led--approved');
+      } else if (cap.charges > 0) {
+        dom.workshopBtnLed.classList.add('led--pending');
+      } else {
+        dom.workshopBtnLed.classList.add('led--guest');
+      }
+    }
+
+    const tool = Canvas.getTool();
+    if (activeTimedTool) {
+      const remMs = Math.max(0, activeTimedTool.expiresAt - Date.now());
+      const label = activeTimedTool.tool === 'magnet' ? 'Pinceau Aimanté' : 'Tracé Continu';
+      dom.workshopActiveBar.classList.remove('hidden');
+      dom.workshopActiveLabel.textContent = `${label} actif`;
+      dom.workshopActiveTimer.textContent = `${Math.ceil(remMs / 1000)}s`;
+      dom.workshopActivePill.classList.remove('hidden');
+      dom.workshopPillText.textContent = `${label} · ${Math.ceil(remMs / 1000)}s`;
+    } else if (tool === 'bucket') {
+      dom.workshopActiveBar.classList.remove('hidden');
+      dom.workshopActiveLabel.textContent = 'Mini-Seau armé';
+      dom.workshopActiveTimer.textContent = '1 clic';
+      dom.workshopActivePill.classList.remove('hidden');
+      dom.workshopPillText.textContent = 'Mini-Seau armé (max 16 px)';
+    } else {
+      dom.workshopActiveBar.classList.add('hidden');
+      dom.workshopActivePill.classList.add('hidden');
+    }
+
+    const tools = [
+      {
+        id: 'highlighter',
+        name: 'Surligneur de couleur',
+        cost: 'Passif',
+        unlocked: unlocks.highlighter,
+        active: highlighterActive,
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 3 000 px`,
+        desc: 'Fait pulser les cases restantes du masque de la couleur active.',
+        btnLabel: highlighterActive ? 'Désactiver' : 'Activer'
+      },
+      {
+        id: 'magnet',
+        name: 'Pinceau Aimanté',
+        cost: '1 charge · 25s',
+        unlocked: unlocks.magnet,
+        active: activeTimedTool && activeTimedTool.tool === 'magnet',
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 15 000 px · ${stats.masksCompleted} / 1 masque (≥300 px)`,
+        desc: 'Pose automatiquement la couleur exacte du masque en ignorant les clics hors-masque.',
+        btnLabel: activeTimedTool && activeTimedTool.tool === 'magnet' ? 'Stop' : 'Utiliser (1)'
+      },
+      {
+        id: 'continuous',
+        name: 'Tracé Continu',
+        cost: '1 charge · 20s',
+        unlocked: unlocks.continuous,
+        active: activeTimedTool && activeTimedTool.tool === 'continuous',
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 45 000 px · ${stats.masks500} / 3 masques (≥500 px)`,
+        desc: 'Permet le clic-glisser verrouillé au masque avec auto-couleur (120 ms/px).',
+        btnLabel: activeTimedTool && activeTimedTool.tool === 'continuous' ? 'Stop' : 'Utiliser (1)'
+      },
+      {
+        id: 'bucket',
+        name: 'Mini-Seau de Masque',
+        cost: '1 charge · 16 px',
+        unlocked: unlocks.bucket,
+        active: tool === 'bucket',
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 100 000 px · ${stats.masks800} / 6 masques (≥800 px)`,
+        desc: 'Remplit au clic jusqu\'à 16 pixels contigus de même couleur dans le masque.',
+        btnLabel: tool === 'bucket' ? 'Annuler' : 'Armer (1)'
+      }
+    ];
+
+    dom.workshopToolsList.innerHTML = '';
+    for (const t of tools) {
+      const card = document.createElement('div');
+      card.className = 'workshop-tool-card';
+      if (t.active) card.classList.add('workshop-tool-card--active');
+      if (!t.unlocked) card.classList.add('workshop-tool-card--locked');
+
+      const top = document.createElement('div');
+      top.className = 'workshop-tool-card__top';
+      const name = document.createElement('span');
+      name.className = 'workshop-tool-card__name';
+      name.textContent = t.name;
+      const cost = document.createElement('span');
+      cost.className = 'workshop-tool-card__cost';
+      cost.textContent = t.cost;
+      top.append(name, cost);
+
+      const desc = document.createElement('p');
+      desc.className = 'workshop-tool-card__desc';
+      desc.textContent = t.desc;
+
+      const footer = document.createElement('div');
+      footer.className = 'workshop-tool-card__top';
+
+      const status = document.createElement('span');
+      status.className = 'muted-text';
+      status.textContent = t.unlocked ? 'Débloqué' : t.req;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = t.active ? 'hw-btn hw-btn--sm hw-btn--active' : 'hw-btn hw-btn--sm';
+      btn.textContent = t.unlocked ? t.btnLabel : 'Verrouillé';
+      btn.disabled = !t.unlocked;
+      btn.addEventListener('click', () => activateWorkshopTool(t.id));
+
+      footer.append(status, btn);
+      card.append(top, desc, footer);
+      dom.workshopToolsList.appendChild(card);
+    }
+  }
+
+  function startWorkshopTicker() {
+    if (workshopTickTimer !== null) return;
+    workshopTickTimer = global.setInterval(() => {
+      const user = Storage.getCurrentUser();
+      let changed = false;
+
+      if (activeTimedTool && Date.now() >= activeTimedTool.expiresAt) {
+        stopActiveWorkshopTool(false);
+        return;
+      }
+      if (activeTimedTool) {
+        changed = true;
+      }
+
+      if (user && user.approved) {
+        const capBefore = Rules.getWorkshopState(user.id);
+        if (Rules.tryRechargeCapacitor(user.id)) {
+          showToast('Condensateur rechargé (+1 charge d\'atelier) !', 'success');
+          changed = true;
+        } else if (capBefore.cooldownRemainingMs > 0) {
+          changed = true;
+        }
+      }
+
+      if (changed && (!dom.workshopPanel.classList.contains('hidden') || activeTimedTool)) {
+        renderWorkshopPanel();
+      }
+    }, 1000);
+  }
+
+  function toggleWorkshop(forceOpen) {
+    const willOpen =
+      typeof forceOpen === 'boolean'
+        ? forceOpen
+        : dom.workshopPanel.classList.contains('hidden');
+    if (willOpen && !dom.maskPanel.classList.contains('hidden')) {
+      toggleMaskPanel(false);
+    }
+    dom.workshopPanel.classList.toggle('hidden', !willOpen);
+    if (willOpen) {
+      renderWorkshopPanel();
+    } else {
+      focusCanvas();
+    }
+    syncToolButtons();
   }
 
   function renderLeaderboard() {
@@ -1299,6 +2218,9 @@
       typeof forceOpen === 'boolean'
         ? forceOpen
         : dom.leaderboardPanel.classList.contains('hidden');
+    if (willOpen && !dom.radarPanel.classList.contains('hidden')) {
+      toggleRadar(false);
+    }
     dom.leaderboardPanel.classList.toggle('hidden', !willOpen);
     dom.btnLeaderboard.classList.toggle('hw-btn--active', willOpen);
     dom.btnLeaderboard.setAttribute('aria-expanded', String(willOpen));
@@ -1310,6 +2232,20 @@
   }
 
   function bindEvents() {
+    dom.btnRadar.addEventListener('click', () => toggleRadar());
+    dom.btnCloseRadar.addEventListener('click', () => toggleRadar(false));
+    dom.btnRadarHalo.addEventListener('click', () => {
+      radarHaloEnabled = !radarHaloEnabled;
+      Canvas.setRecentHalo(radarHaloEnabled, radarData.recentPixels);
+      renderRadarPanel();
+    });
+    dom.btnRadarPrev.addEventListener('click', () => stepRadarNavigation(-1));
+    dom.btnRadarNext.addEventListener('click', () => stepRadarNavigation(1));
+
+    dom.btnWorkshop.addEventListener('click', () => toggleWorkshop());
+    dom.btnCloseWorkshop.addEventListener('click', () => toggleWorkshop(false));
+    dom.btnStopWorkshopTool.addEventListener('click', () => stopActiveWorkshopTool(true));
+
     dom.btnLeaderboard.addEventListener('click', () => toggleLeaderboard());
     dom.btnCloseLeaderboard.addEventListener('click', () => toggleLeaderboard(false));
     dom.btnPan.addEventListener('click', togglePan);
@@ -1502,8 +2438,12 @@
         closeAllModals();
         toggleColorPicker(false);
         toggleLeaderboard(false);
+        toggleRadar(false);
         toggleMaskPanel(false);
-        if (Canvas.getTool() !== 'draw') {
+        toggleWorkshop(false);
+        if (activeTimedTool) {
+          stopActiveWorkshopTool(true);
+        } else if (Canvas.getTool() !== 'draw') {
           Canvas.setTool('draw');
           syncToolButtons();
         }
@@ -1526,12 +2466,22 @@
       const key = (e.key || '').toLowerCase();
       if (key === 'h') { e.preventDefault(); togglePan(); return; }
       if (key === 'i') { e.preventDefault(); togglePipette(); return; }
-      if (key === 'p') { e.preventDefault(); quickPickUnderCursor(); return; }
+      if (key === 'p') {
+        if (e.repeat) {
+          e.preventDefault();
+          return;
+        }
+        e.preventDefault();
+        quickPickUnderCursor();
+        return;
+      }
       if (key === 'e') { e.preventDefault(); toggleEraser(); return; }
       if (key === 'g') { e.preventDefault(); toggleGridUI(); return; }
       if (key === 'r') { e.preventDefault(); Canvas.centerView(true); return; }
       if (key === 'c') { e.preventDefault(); toggleColorPicker(); return; }
       if (key === 'l') { e.preventDefault(); toggleLeaderboard(); return; }
+      if (key === 'n') { e.preventDefault(); toggleRadar(); return; }
+      if (key === 'a') { e.preventDefault(); toggleWorkshop(); return; }
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
         e.preventDefault();
         Canvas.zoomBy(1.3);
@@ -1554,6 +2504,7 @@
   }
 
   async function bootstrap() {
+    initLastVisitMemory();
     loadRecentColors();
     cacheDom();
     renderPalette();
@@ -1561,6 +2512,8 @@
 
     Canvas.init(dom.canvas, {
       onPlacePixel: handlePlacePixel,
+      onContinuousPaint: handleContinuousPaint,
+      onBucketFill: handleBucketFill,
       onErasePixel: handleErasePixel,
       onPickColor: handlePickColor,
       onHoverCell: updateHoverTooltip,
@@ -1593,17 +2546,20 @@
           updateHoverTooltip(x, y);
         }
         scheduleMaskProgressUpdate();
+        scheduleRadarRefresh();
       },
       onCanvasReset: () => {
         Canvas.loadFromStorage({});
         updateHoverTooltip(lastHover.x, lastHover.y);
         updateMaskProgress();
+        refreshRadarData();
         showToast('La toile a été réinitialisée.', 'info');
       },
       onGridResize: (width, height) => {
         Canvas.setGridSize(width, height, Storage.getCanvas());
         syncMaskBounds(width, height);
         updateMaskProgress();
+        refreshRadarData();
         if (!dom.adminModal.classList.contains('hidden')) {
           renderAdminSizeInfo();
         }
@@ -1616,11 +2572,14 @@
         }
       },
       onLeaderboardChange: renderLeaderboard,
+      onSharedMasksChange: renderSharedMasksList,
+      onOwnStatsChange: renderWorkshopPanel,
       onRealtimeStatus: updateRealtimeStatus,
       onPresenceChange: updatePresenceCount,
       onPixelsReload: () => {
         Canvas.loadFromStorage(Storage.getCanvas());
         updateMaskProgress();
+        refreshRadarData();
         updateHoverTooltip(lastHover.x, lastHover.y);
       },
       onPixelError: (msg) => showToast(msg, 'warning')
@@ -1636,6 +2595,10 @@
     updateMaskProgress();
     refreshAuthUI();
     renderLeaderboard();
+    refreshRadarData();
+    renderWorkshopPanel();
+    renderSharedMasksList();
+    startWorkshopTicker();
     startUpdateChecker();
   }
 
