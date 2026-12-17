@@ -98,8 +98,8 @@
     </div>
   </button>
 
-  <!-- Tiroir Radar « Quoi de neuf ? » (gauche) -->
-  <aside id="radar-panel" class="hw-panel radar-panel hidden" aria-label="Radar des zones actives">
+  <!-- Tiroir Radar « Qui dessine ? » (gauche) -->
+  <aside id="radar-panel" class="hw-panel radar-panel hidden" aria-label="Joueurs actifs sur la toile">
     <div class="mask-panel__head">
       <div class="mask-panel__title">
         <span class="led led--mask" aria-hidden="true"></span>
@@ -110,11 +110,6 @@
     <p id="radar-summary" class="muted-text"></p>
     <div class="radar-toolbar">
       <button id="btn-radar-halo" type="button" class="hw-btn hw-btn--sm" aria-pressed="false">Halo : OFF</button>
-      <div class="radar-nav">
-        <button id="btn-radar-prev" type="button" class="hw-btn hw-btn--sm" title="Nouveauté précédente">‹ Préc.</button>
-        <span id="radar-nav-index" class="mono-val">0/0</span>
-        <button id="btn-radar-next" type="button" class="hw-btn hw-btn--sm" title="Nouveauté suivante">Suiv. ›</button>
-      </div>
     </div>
     <div id="radar-list" class="radar-list"></div>
   </aside>
@@ -246,7 +241,7 @@
 
     <div class="capacitor-box">
       <div class="capacitor-box__head">
-        <span class="section-label">Condensateur d'Atelier</span>
+        <span class="section-label">Charges</span>
         <div id="cap-leds" class="cap-leds" aria-label="Charges disponibles">
           <span class="cap-led"></span>
           <span class="cap-led"></span>
@@ -257,7 +252,7 @@
         <div id="cap-progress-fill" class="mask-progress__fill" style="width: 0%;"></div>
       </div>
       <div class="capacitor-box__meta">
-        <span id="cap-useful-label" class="muted-text">0 / 500 px utiles</span>
+        <span id="cap-useful-label" class="muted-text">0 / 500 px sur un masque</span>
         <span id="cap-thermal" class="mono-val">Prêt</span>
       </div>
     </div>
@@ -268,7 +263,6 @@
     </div>
 
     <div id="workshop-tools-list" class="workshop-tools-list"></div>
-    <p class="muted-text workshop-safety-note">Sécurité anti-destruction : les outils d'atelier ignorent les pixels des autres joueurs.</p>
   </aside>
 
   <!-- Pilule flottante d'outil d'atelier actif -->

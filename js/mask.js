@@ -641,12 +641,12 @@
   }
 
   /**
-   * Retourne les cases restantes du masque correspondant à la couleur sélectionnée (Surligneur).
+   * Retourne les cases restantes du masque correspondant exactement à la couleur sélectionnée (Surligneur).
    */
   function getMatchingRemainingCells(targetHex, canvasMap) {
-    if (!state.active || !state.visible || !state.pixelRgb) return [];
-    const targetRgb = parseHexRgb(targetHex);
-    if (!targetRgb) return [];
+    if (!state.active || !state.visible || state.pixelGrid.length === 0) return [];
+    const targetUpper = typeof targetHex === 'string' ? targetHex.trim().toUpperCase() : '';
+    if (!/^#[0-9A-F]{6}$/.test(targetUpper)) return [];
 
     const bounds = getGridBounds();
     const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
@@ -659,18 +659,11 @@
         const gx = state.x + lx;
         if (gx < 0 || gx >= bounds.width) continue;
         const idx = ly * state.width + lx;
-        if (!state.pixelGrid[idx]) continue;
-
-        const off = idx * 3;
-        const mr = state.pixelRgb[off];
-        const mg = state.pixelRgb[off + 1];
-        const mb = state.pixelRgb[off + 2];
-        if (colorDistance(mr, mg, mb, targetRgb[0], targetRgb[1], targetRgb[2]) > COLOR_MATCH_TOLERANCE) {
-          continue;
-        }
+        const maskHex = state.pixelGrid[idx];
+        if (!maskHex || maskHex.toUpperCase() !== targetUpper) continue;
 
         const existing = map[`${gx},${gy}`];
-        if (existing && existing.color && isCellConformant(gx, gy, existing.color, idx)) {
+        if (existing && existing.color && existing.color.toUpperCase() === targetUpper) {
           continue;
         }
 

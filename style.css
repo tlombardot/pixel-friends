@@ -408,14 +408,8 @@ body {
 .radar-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 6px;
-}
-
-.radar-nav {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
 }
 
 .radar-list,
@@ -462,18 +456,24 @@ body {
   gap: 8px;
 }
 
-.radar-row__zone {
-  font-family: var(--mono);
-  font-size: 11px;
+.radar-row__player {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 700;
-  color: var(--amber);
+  font-size: 12px;
+  color: var(--text-main);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .radar-row__count {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
-  color: var(--mint);
+  color: var(--text-muted);
 }
 
 .radar-row__meta {
@@ -636,13 +636,13 @@ body {
   margin: 0;
   font-size: 11px;
   color: var(--text-muted);
-  line-height: 1.35;
+  line-height: 1.38;
 }
 
-.workshop-safety-note {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.35;
+.workshop-tool-card__req {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-muted);
 }
 
 .workshop-active-pill {

@@ -29,11 +29,10 @@
   let realtimeStatus = 'connecting';
   let onlineCount = 0;
 
-  // Radar « Quoi de neuf ? »
+  // Radar « Qui dessine ? »
   let sessionLastVisitTs = 0;
-  let radarData = { clusters: [], recentPixels: [], totalNew: 0 };
+  let radarData = { players: [], recentPixels: [], totalNew: 0 };
   let radarHaloEnabled = false;
-  let radarNavIndex = -1;
 
   // Atelier & Condensateur
   let highlighterActive = false;
@@ -63,9 +62,6 @@
     dom.btnCloseRadar = document.getElementById('btn-close-radar');
     dom.radarSummary = document.getElementById('radar-summary');
     dom.btnRadarHalo = document.getElementById('btn-radar-halo');
-    dom.btnRadarPrev = document.getElementById('btn-radar-prev');
-    dom.radarNavIndex = document.getElementById('radar-nav-index');
-    dom.btnRadarNext = document.getElementById('btn-radar-next');
     dom.radarList = document.getElementById('radar-list');
 
     dom.btnWorkshop = document.getElementById('btn-workshop');
@@ -1031,7 +1027,7 @@
     if (wasNonConformant) {
       const chargeRes = Rules.recordUsefulPixel(user.id, x, y);
       if (chargeRes.charged) {
-        showToast('Condensateur chargé (+1 charge d\'atelier) !', 'success');
+        showToast('+1 charge d\'atelier prête !', 'success');
       }
       renderWorkshopPanel();
     }
@@ -1055,7 +1051,7 @@
         stopActiveWorkshopTool();
       } else {
         if (!maskMeta) {
-          showToast('Pinceau Aimanté : cliquez dans le masque.', 'info');
+          showToast('Hors du masque.', 'info');
           return false;
         }
         if (maskMeta.conformant) {
@@ -1110,7 +1106,7 @@
     const existingPixel = Storage.getPixel(x, y);
     const verdict = Rules.canToolPlacePixel(user, x, y, existingPixel);
     if (!verdict.allowed) {
-      if (verdict.reason && verdict.reason.includes('Protégé')) {
+      if (verdict.reason && verdict.reason.includes('quelqu\'un')) {
         showToast(verdict.reason, 'warning');
       }
       return false;
@@ -1147,7 +1143,7 @@
 
     const cap = Rules.getWorkshopState(user.id);
     if (cap.charges < 1) {
-      showToast('Aucune charge de Condensateur disponible.', 'warning');
+      showToast('Plus de charge dispo (pose 500 px sur un masque pour recharger).', 'warning');
       Canvas.setTool('draw');
       syncToolButtons();
       return false;
@@ -1695,20 +1691,13 @@
     global.addEventListener('beforeunload', persistVisit);
   }
 
-  function getRadarTargets() {
-    if (radarData.recentPixels.length > 0) {
-      return radarData.recentPixels;
-    }
-    return radarData.clusters.map((c) => ({ x: c.centerX, y: c.centerY }));
-  }
-
   function refreshRadarData() {
     radarData = Storage.getRadarData(sessionLastVisitTs);
     if (radarHaloEnabled) {
       Canvas.setRecentHalo(true, radarData.recentPixels);
     }
     if (dom.radarBadge) {
-      const badgeCount = radarData.clusters.length;
+      const badgeCount = radarData.players.length;
       dom.radarBadge.textContent = String(badgeCount);
       dom.radarBadge.classList.toggle('hidden', badgeCount === 0);
     }
@@ -1727,87 +1716,91 @@
 
   function renderRadarPanel() {
     if (!dom.radarList || !dom.radarSummary) return;
-    const targets = getRadarTargets();
-    if (radarNavIndex >= targets.length) radarNavIndex = targets.length - 1;
-
-    dom.radarNavIndex.textContent =
-      targets.length > 0
-        ? `${radarNavIndex >= 0 ? radarNavIndex + 1 : 0}/${targets.length}`
-        : '0/0';
-    dom.btnRadarPrev.disabled = targets.length === 0;
-    dom.btnRadarNext.disabled = targets.length === 0;
 
     dom.btnRadarHalo.textContent = radarHaloEnabled ? 'Halo : ON' : 'Halo : OFF';
     dom.btnRadarHalo.classList.toggle('hw-btn--active', radarHaloEnabled);
     dom.btnRadarHalo.setAttribute('aria-pressed', String(radarHaloEnabled));
 
-    const liveClusters = radarData.clusters.filter((c) => c.isLive).length;
-    dom.radarSummary.textContent = `${liveClusters} zone${liveClusters > 1 ? 's' : ''} en direct (15 min) · ${radarData.totalNew} nouveauté${radarData.totalNew > 1 ? 's' : ''}`;
+    const playerCount = radarData.players.length;
+    dom.radarSummary.textContent =
+      playerCount === 0
+        ? 'Personne n\'a dessiné récemment.'
+        : `${playerCount} joueur${playerCount > 1 ? 's' : ''} actif${playerCount > 1 ? 's' : ''} — clique pour y aller`;
 
-    dom.radarList.innerHTML = '';
-    if (radarData.clusters.length === 0) {
+    if (playerCount === 0) {
+      dom.radarList.innerHTML = '';
       const empty = document.createElement('p');
       empty.className = 'muted-text';
-      empty.textContent = 'Aucune activité récente détectée depuis votre dernière visite.';
+      empty.textContent = 'Rien de neuf depuis ta dernière visite.';
       dom.radarList.appendChild(empty);
       return;
     }
 
-    for (const cluster of radarData.clusters) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = cluster.isLive ? 'radar-row radar-row--live' : 'radar-row';
+    const existingRows = new Map();
+    dom.radarList.querySelectorAll('.radar-row').forEach((row) => {
+      if (row.dataset.author) existingRows.set(row.dataset.author, row);
+    });
+    const emptyNote = dom.radarList.querySelector('p.muted-text');
+    if (emptyNote) emptyNote.remove();
 
-      const top = document.createElement('div');
-      top.className = 'radar-row__top';
+    const activeAuthors = new Set();
+    radarData.players.forEach((entry, idx) => {
+      activeAuthors.add(entry.author);
+      let btn = existingRows.get(entry.author);
 
-      const zone = document.createElement('span');
-      zone.className = 'radar-row__zone';
-      zone.textContent = cluster.isLive
-        ? `EN DIRECT · (${cluster.centerX}, ${cluster.centerY})`
-        : `Zone (${cluster.centerX}, ${cluster.centerY})`;
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.author = entry.author;
 
-      const count = document.createElement('span');
-      count.className = 'radar-row__count';
-      count.textContent = `${cluster.count} px`;
+        const top = document.createElement('div');
+        top.className = 'radar-row__top';
 
-      top.append(zone, count);
+        const player = document.createElement('span');
+        player.className = 'radar-row__player';
+        const dot = document.createElement('span');
+        dot.setAttribute('aria-hidden', 'true');
+        const name = document.createElement('span');
+        name.textContent = entry.author;
+        player.append(dot, name);
 
-      const meta = document.createElement('div');
-      meta.className = 'radar-row__meta';
-      const authorSpan = document.createElement('span');
-      authorSpan.textContent = `Par ${cluster.topAuthor}`;
-      const timeSpan = document.createElement('span');
-      timeSpan.textContent = formatRelativeTime(cluster.latestAt);
-      meta.append(authorSpan, timeSpan);
+        const when = document.createElement('span');
+        when.className = 'radar-row__count';
+        top.append(player, when);
 
-      btn.append(top, meta);
-      btn.addEventListener('click', () => {
-        Canvas.panToGrid(cluster.centerX, cluster.centerY, 12);
-      });
-      dom.radarList.appendChild(btn);
-    }
-  }
+        const meta = document.createElement('div');
+        meta.className = 'radar-row__meta';
+        const pxSpan = document.createElement('span');
+        const posSpan = document.createElement('span');
+        meta.append(pxSpan, posSpan);
 
-  function stepRadarNavigation(delta) {
-    const targets = getRadarTargets();
-    if (targets.length === 0) {
-      showToast('Aucune nouveauté à parcourir.', 'info');
-      return;
-    }
-    if (!radarHaloEnabled) {
-      radarHaloEnabled = true;
-      Canvas.setRecentHalo(true, radarData.recentPixels);
-    }
-    radarNavIndex =
-      radarNavIndex < 0
-        ? delta > 0
-          ? 0
-          : targets.length - 1
-        : (radarNavIndex + delta + targets.length) % targets.length;
-    const pt = targets[radarNavIndex];
-    Canvas.panToGrid(pt.x, pt.y, 16);
-    renderRadarPanel();
+        btn.append(top, meta);
+        btn._dotEl = dot;
+        btn._whenEl = when;
+        btn._pxEl = pxSpan;
+        btn._posEl = posSpan;
+        btn.addEventListener('click', () => {
+          Canvas.panToGrid(btn._radarX, btn._radarY, 14);
+        });
+      }
+
+      btn.className = entry.isLive ? 'radar-row radar-row--live' : 'radar-row';
+      btn._dotEl.className = entry.isLive ? 'led led--approved' : 'led led--pending';
+      btn._whenEl.textContent = formatRelativeTime(entry.latestAt);
+      btn._pxEl.textContent = `${entry.count.toLocaleString('fr-FR')} pixel${entry.count > 1 ? 's' : ''}`;
+      btn._posEl.textContent = `(${entry.lastX}, ${entry.lastY})`;
+      btn._radarX = entry.lastX;
+      btn._radarY = entry.lastY;
+
+      const currentAtIdx = dom.radarList.children[idx];
+      if (currentAtIdx !== btn) {
+        dom.radarList.insertBefore(btn, currentAtIdx || null);
+      }
+    });
+
+    existingRows.forEach((row, author) => {
+      if (!activeAuthors.has(author)) row.remove();
+    });
   }
 
   function toggleRadar(forceOpen) {
@@ -1854,14 +1847,14 @@
     syncToolButtons();
     renderWorkshopPanel();
     if (hadTimed && !silent) {
-      showToast('Boost d\'atelier terminé.', 'info');
+      showToast('Outil terminé.', 'info');
     }
   }
 
   function activateWorkshopTool(toolId) {
     const user = Storage.getCurrentUser();
     if (!user || !user.approved) {
-      showToast('Connectez-vous avec un compte validé pour utiliser l\'Atelier.', 'warning');
+      showToast('Connecte-toi avec un compte validé pour utiliser l\'Atelier.', 'warning');
       return;
     }
 
@@ -1870,7 +1863,7 @@
 
     if (toolId === 'highlighter') {
       if (!unlocks.highlighter) {
-        showToast('Débloqué à 3 000 pixels posés.', 'warning');
+        showToast('Il faut 3 000 pixels posés pour débloquer le Surligneur.', 'warning');
         return;
       }
       highlighterActive = !highlighterActive;
@@ -1878,21 +1871,21 @@
       renderWorkshopPanel();
       showToast(
         highlighterActive
-          ? 'Surligneur activé sur la couleur sélectionnée.'
-          : 'Surligneur désactivé.',
+          ? 'Surligneur activé (couleur exacte).'
+          : 'Surligneur coupé.',
         'info'
       );
       return;
     }
 
     if (!Mask.getState().active) {
-      showToast('Chargez d\'abord un masque modèle pour cet outil.', 'warning');
+      showToast('Charge d\'abord un masque pour utiliser cet outil.', 'warning');
       return;
     }
 
     if (toolId === 'bucket') {
       if (!unlocks.bucket) {
-        showToast('Mini-Seau verrouillé.', 'warning');
+        showToast('Mini-seau encore verrouillé.', 'warning');
         return;
       }
       if (Canvas.getTool() === 'bucket') {
@@ -1903,19 +1896,19 @@
       }
       const cap = Rules.getWorkshopState(user.id);
       if (cap.charges < 1) {
-        showToast('Aucune charge disponible dans le Condensateur.', 'warning');
+        showToast('Plus de charge dispo (pose 500 px sur un masque pour recharger).', 'warning');
         return;
       }
       if (stats.lastBucketAt && Date.now() - stats.lastBucketAt < Config.WORKSHOP.BUCKET_COOLDOWN_MS) {
         const waitSec = Math.ceil((Config.WORKSHOP.BUCKET_COOLDOWN_MS - (Date.now() - stats.lastBucketAt)) / 1000);
-        showToast(`Mini-Seau en refroidissement (${waitSec}s).`, 'warning');
+        showToast(`Mini-seau en pause (${waitSec}s).`, 'warning');
         return;
       }
       activeTimedTool = null;
       Canvas.setTool('bucket');
       syncToolButtons();
       renderWorkshopPanel();
-      showToast('Mini-Seau armé : cliquez une zone du masque (max 16 px).', 'info');
+      showToast('Mini-seau prêt : clique une zone du masque (16 px max).', 'info');
       return;
     }
 
@@ -1924,22 +1917,22 @@
     if (!isMagnet && !isContinuous) return;
 
     if (isMagnet && !unlocks.magnet) {
-      showToast('Pinceau Aimanté verrouillé.', 'warning');
+      showToast('Pinceau auto encore verrouillé.', 'warning');
       return;
     }
     if (isContinuous && !unlocks.continuous) {
-      showToast('Tracé Continu verrouillé.', 'warning');
+      showToast('Glisser-poser encore verrouillé.', 'warning');
       return;
     }
 
     if (activeTimedTool && activeTimedTool.tool === toolId) {
       stopActiveWorkshopTool(true);
-      showToast('Outil désactivé.', 'info');
+      showToast('Outil arrêté.', 'info');
       return;
     }
 
     if (!Rules.consumeWorkshopCharge(user.id)) {
-      showToast('Aucune charge disponible dans le Condensateur.', 'warning');
+      showToast('Plus de charge dispo (pose 500 px sur un masque pour recharger).', 'warning');
       return;
     }
 
@@ -1955,8 +1948,8 @@
     renderWorkshopPanel();
     showToast(
       isMagnet
-        ? 'Pinceau Aimanté actif (25s) : cliquez sur le masque.'
-        : 'Tracé Continu actif (20s) : glissez sur le masque.',
+        ? 'Pinceau auto actif (25s) : clique sur le masque.'
+        : 'Glisser-poser actif (20s) : glisse sur le masque.',
       'success'
     );
   }
@@ -1980,13 +1973,13 @@
     dom.capProgressFill.style.width = `${pct}%`;
     dom.capUsefulLabel.textContent =
       cap.charges >= cap.maxCharges
-        ? 'Batterie pleine (3 / 3)'
-        : `${cap.usefulPixels} / ${cap.usefulTarget} px utiles`;
+        ? 'Plein (3 / 3)'
+        : `${cap.usefulPixels} / ${cap.usefulTarget} px sur un masque`;
 
     if (cap.charges >= cap.maxCharges) {
-      dom.capThermal.textContent = 'MAX';
+      dom.capThermal.textContent = 'Max';
     } else if (cap.cooldownRemainingMs > 0) {
-      dom.capThermal.textContent = `Thermique ${formatDurationShort(cap.cooldownRemainingMs)}`;
+      dom.capThermal.textContent = `Attente ${formatDurationShort(cap.cooldownRemainingMs)}`;
     } else {
       dom.capThermal.textContent = 'Prêt';
     }
@@ -2005,18 +1998,18 @@
     const tool = Canvas.getTool();
     if (activeTimedTool) {
       const remMs = Math.max(0, activeTimedTool.expiresAt - Date.now());
-      const label = activeTimedTool.tool === 'magnet' ? 'Pinceau Aimanté' : 'Tracé Continu';
+      const label = activeTimedTool.tool === 'magnet' ? 'Pinceau auto' : 'Glisser-poser';
       dom.workshopActiveBar.classList.remove('hidden');
-      dom.workshopActiveLabel.textContent = `${label} actif`;
+      dom.workshopActiveLabel.textContent = label;
       dom.workshopActiveTimer.textContent = `${Math.ceil(remMs / 1000)}s`;
       dom.workshopActivePill.classList.remove('hidden');
       dom.workshopPillText.textContent = `${label} · ${Math.ceil(remMs / 1000)}s`;
     } else if (tool === 'bucket') {
       dom.workshopActiveBar.classList.remove('hidden');
-      dom.workshopActiveLabel.textContent = 'Mini-Seau armé';
+      dom.workshopActiveLabel.textContent = 'Mini-seau prêt';
       dom.workshopActiveTimer.textContent = '1 clic';
       dom.workshopActivePill.classList.remove('hidden');
-      dom.workshopPillText.textContent = 'Mini-Seau armé (max 16 px)';
+      dom.workshopPillText.textContent = 'Mini-seau prêt (16 px max)';
     } else {
       dom.workshopActiveBar.classList.add('hidden');
       dom.workshopActivePill.classList.add('hidden');
@@ -2025,43 +2018,43 @@
     const tools = [
       {
         id: 'highlighter',
-        name: 'Surligneur de couleur',
-        cost: 'Passif',
+        name: 'Surligneur',
+        cost: 'Gratuit',
         unlocked: unlocks.highlighter,
         active: highlighterActive,
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 3 000 px`,
-        desc: 'Fait pulser les cases restantes du masque de la couleur active.',
-        btnLabel: highlighterActive ? 'Désactiver' : 'Activer'
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 3 000 px posés`,
+        desc: 'Allume sur ton masque les cases qui ont exactement la couleur que tu as en main.',
+        btnLabel: highlighterActive ? 'Couper' : 'Allumer'
       },
       {
         id: 'magnet',
-        name: 'Pinceau Aimanté',
+        name: 'Pinceau auto',
         cost: '1 charge · 25s',
         unlocked: unlocks.magnet,
         active: activeTimedTool && activeTimedTool.tool === 'magnet',
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 15 000 px · ${stats.masksCompleted} / 1 masque (≥300 px)`,
-        desc: 'Pose automatiquement la couleur exacte du masque en ignorant les clics hors-masque.',
-        btnLabel: activeTimedTool && activeTimedTool.tool === 'magnet' ? 'Stop' : 'Utiliser (1)'
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 15 000 px · ${stats.masksCompleted}/1 masque (300+ px)`,
+        desc: 'Clique sur le masque pour poser direct la bonne couleur. Ne touche pas hors masque ni aux pixels des autres.',
+        btnLabel: activeTimedTool && activeTimedTool.tool === 'magnet' ? 'Stop' : 'Activer'
       },
       {
         id: 'continuous',
-        name: 'Tracé Continu',
+        name: 'Glisser-poser',
         cost: '1 charge · 20s',
         unlocked: unlocks.continuous,
         active: activeTimedTool && activeTimedTool.tool === 'continuous',
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 45 000 px · ${stats.masks500} / 3 masques (≥500 px)`,
-        desc: 'Permet le clic-glisser verrouillé au masque avec auto-couleur (120 ms/px).',
-        btnLabel: activeTimedTool && activeTimedTool.tool === 'continuous' ? 'Stop' : 'Utiliser (1)'
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 45 000 px · ${stats.masks500}/3 masques (500+ px)`,
+        desc: 'Garde le clic appuyé pour remplir ton masque en glissant, avec la bonne couleur. Ignore les pixels des autres.',
+        btnLabel: activeTimedTool && activeTimedTool.tool === 'continuous' ? 'Stop' : 'Activer'
       },
       {
         id: 'bucket',
-        name: 'Mini-Seau de Masque',
+        name: 'Mini-seau',
         cost: '1 charge · 16 px',
         unlocked: unlocks.bucket,
         active: tool === 'bucket',
-        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 100 000 px · ${stats.masks800} / 6 masques (≥800 px)`,
-        desc: 'Remplit au clic jusqu\'à 16 pixels contigus de même couleur dans le masque.',
-        btnLabel: tool === 'bucket' ? 'Annuler' : 'Armer (1)'
+        req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 100 000 px · ${stats.masks800}/6 masques (800+ px)`,
+        desc: 'Remplit d\'un clic une petite zone de la même couleur dans ton masque (16 pixels max, sans écraser les autres).',
+        btnLabel: tool === 'bucket' ? 'Annuler' : 'Armer'
       }
     ];
 
@@ -2090,7 +2083,7 @@
       footer.className = 'workshop-tool-card__top';
 
       const status = document.createElement('span');
-      status.className = 'muted-text';
+      status.className = 'workshop-tool-card__req';
       status.textContent = t.unlocked ? 'Débloqué' : t.req;
 
       const btn = document.createElement('button');
@@ -2123,7 +2116,7 @@
       if (user && user.approved) {
         const capBefore = Rules.getWorkshopState(user.id);
         if (Rules.tryRechargeCapacitor(user.id)) {
-          showToast('Condensateur rechargé (+1 charge d\'atelier) !', 'success');
+          showToast('+1 charge d\'atelier prête !', 'success');
           changed = true;
         } else if (capBefore.cooldownRemainingMs > 0) {
           changed = true;
@@ -2239,8 +2232,6 @@
       Canvas.setRecentHalo(radarHaloEnabled, radarData.recentPixels);
       renderRadarPanel();
     });
-    dom.btnRadarPrev.addEventListener('click', () => stepRadarNavigation(-1));
-    dom.btnRadarNext.addEventListener('click', () => stepRadarNavigation(1));
 
     dom.btnWorkshop.addEventListener('click', () => toggleWorkshop());
     dom.btnCloseWorkshop.addEventListener('click', () => toggleWorkshop(false));

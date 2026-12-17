@@ -142,7 +142,7 @@
     if (isOwnedByOther(currentPixel, user)) {
       return {
         allowed: false,
-        reason: 'Protégé : pixel d\'un autre joueur (pose manuelle requise).'
+        reason: 'Ce pixel appartient à quelqu\'un d\'autre — pose-le à la main.'
       };
     }
     return { allowed: true };

@@ -886,16 +886,15 @@
   }
 
   /**
-   * Regroupe côté client (0 requête) les pixels récents en clusters 64×64 pour le Radar.
+   * Regroupe côté client (0 requête) les joueurs actifs et leur dernier pixel posé pour le Radar.
    */
   function getRadarData(sinceTs) {
     const now = Date.now();
-    const blockSize = (Config.RULES && Config.RULES.radarClusterSize) || 64;
     const liveCutoff = now - ((Config.RULES && Config.RULES.radarLiveWindowMs) || 15 * 60 * 1000);
     const visitCutoff = Number.isFinite(sinceTs) && sinceTs > 0 ? sinceTs : liveCutoff;
     const scanCutoff = Math.min(liveCutoff, visitCutoff);
 
-    const clusterMap = new Map();
+    const playerMap = new Map();
     const recentPixels = [];
 
     for (const [key, pixel] of Object.entries(canvasCache)) {
@@ -910,67 +909,43 @@
         recentPixels.push({ x, y, updatedAt: pixel.updatedAt });
       }
 
-      const bx = Math.floor(x / blockSize);
-      const by = Math.floor(y / blockSize);
-      const bKey = `${bx},${by}`;
-      let c = clusterMap.get(bKey);
-      if (!c) {
-        c = {
-          key: bKey,
-          bx,
-          by,
-          sumX: 0,
-          sumY: 0,
+      const author = pixel.author || 'Anonyme';
+      let p = playerMap.get(author);
+      if (!p) {
+        p = {
+          author,
           count: 0,
           liveCount: 0,
-          sinceVisitCount: 0,
           latestAt: 0,
-          authors: new Map()
+          lastX: x,
+          lastY: y
         };
-        clusterMap.set(bKey, c);
+        playerMap.set(author, p);
       }
-      c.sumX += x;
-      c.sumY += y;
-      c.count += 1;
-      if (pixel.updatedAt >= liveCutoff) c.liveCount += 1;
-      if (pixel.updatedAt >= visitCutoff) c.sinceVisitCount += 1;
-      if (pixel.updatedAt > c.latestAt) c.latestAt = pixel.updatedAt;
-      if (pixel.author) {
-        c.authors.set(pixel.author, (c.authors.get(pixel.author) || 0) + 1);
+
+      p.count += 1;
+      if (pixel.updatedAt >= liveCutoff) {
+        p.liveCount += 1;
+      }
+      if (pixel.updatedAt >= p.latestAt) {
+        p.latestAt = pixel.updatedAt;
+        p.lastX = x;
+        p.lastY = y;
       }
     }
 
-    const clusters = [];
-    for (const c of clusterMap.values()) {
-      let topAuthor = 'Anonyme';
-      let topCount = -1;
-      for (const [author, cnt] of c.authors.entries()) {
-        if (cnt > topCount) {
-          topCount = cnt;
-          topAuthor = author;
-        }
-      }
-      clusters.push({
-        key: c.key,
-        centerX: Math.round(c.sumX / c.count),
-        centerY: Math.round(c.sumY / c.count),
-        count: c.count,
-        liveCount: c.liveCount,
-        sinceVisitCount: c.sinceVisitCount,
-        latestAt: c.latestAt,
-        topAuthor,
-        isLive: c.liveCount > 0
-      });
-    }
+    const players = Array.from(playerMap.values()).map((p) => ({
+      ...p,
+      isLive: p.liveCount > 0
+    }));
 
-    clusters.sort((a, b) => {
+    players.sort((a, b) => {
       if (a.isLive !== b.isLive) return a.isLive ? -1 : 1;
-      if (b.count !== a.count) return b.count - a.count;
       return b.latestAt - a.latestAt;
     });
 
     return {
-      clusters: clusters.slice(0, 20),
+      players,
       recentPixels,
       totalNew: recentPixels.length
     };
