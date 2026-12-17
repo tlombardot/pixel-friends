@@ -49,7 +49,6 @@
     panOriginX: 0,
     panOriginY: 0,
     activePointers: new Set(),
-    pendingClick: null,
     animations: [],
     showRecentHalo: false,
     recentHaloPixels: [],
@@ -651,9 +650,6 @@
       }
 
       state.activePointers.add(e.pointerId);
-      if (state.activePointers.size > 1 && state.pendingClick) {
-        state.pendingClick.canceled = true;
-      }
 
       const isRightOrMiddle = e.button === 2 || e.button === 1;
       const isSpaceOrHandPan = e.button === 0 && (state.spacePressed || state.tool === 'pan');
@@ -667,7 +663,6 @@
         state.panStartY = e.clientY;
         state.panOriginX = state.offsetX;
         state.panOriginY = state.offsetY;
-        state.pendingClick = null;
         updateCursor();
         return;
       }
@@ -691,30 +686,32 @@
       if (state.activePointers.size > 1) return;
 
       const cell = updateHoverFromEvent(e);
+      if (!cell) return;
 
       if (state.tool === 'continuous') {
         state.isContinuousPainting = true;
         state.continuousPointerId = e.pointerId;
-        state.lastContinuousCellKey = null;
-        state.pendingClick = null;
-        if (cell) {
-          state.lastContinuousCellKey = `${cell.x},${cell.y}`;
-          callbacks.onContinuousPaint(cell.x, cell.y);
-        }
+        state.lastContinuousCellKey = `${cell.x},${cell.y}`;
+        callbacks.onContinuousPaint(cell.x, cell.y);
         return;
       }
 
-      // Enregistre l'appui : si on glisse > 6px, bascule en déplacement fluide sans poser de pixel
-      state.pendingClick = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        originOffsetX: state.offsetX,
-        originOffsetY: state.offsetY,
-        cellX: cell ? cell.x : null,
-        cellY: cell ? cell.y : null,
-        canceled: false
-      };
+      // Pose immédiate 1 pixel par clic gauche (aucun déplacement d'écran au clic gauche)
+      if (state.tool === 'pipette') {
+        const maskColor = PixelWar.Mask ? PixelWar.Mask.getPixelAt(cell.x, cell.y) : null;
+        callbacks.onPickColor(
+          cell.x,
+          cell.y,
+          maskColor || getPixelColor(cell.x, cell.y),
+          Boolean(maskColor)
+        );
+      } else if (state.tool === 'eraser') {
+        callbacks.onErasePixel(cell.x, cell.y);
+      } else if (state.tool === 'bucket') {
+        callbacks.onBucketFill(cell.x, cell.y);
+      } else if (state.tool === 'draw' || state.tool === 'magnet') {
+        callbacks.onPlacePixel(cell.x, cell.y);
+      }
     });
 
     global.addEventListener('pointermove', (e) => {
@@ -745,31 +742,6 @@
         return;
       }
 
-      if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
-        const click = state.pendingClick;
-        const dist = Math.hypot(e.clientX - click.startX, e.clientY - click.startY);
-        if (dist > 6) {
-          // Promotion fluide en déplacement (aucun pixel ne sera posé)
-          state.isPanning = true;
-          state.panPointerId = e.pointerId;
-          state.panStartX = click.startX;
-          state.panStartY = click.startY;
-          state.panOriginX = click.originOffsetX;
-          state.panOriginY = click.originOffsetY;
-          state.offsetX = click.originOffsetX + (e.clientX - click.startX);
-          state.offsetY = click.originOffsetY + (e.clientY - click.startY);
-          state.pendingClick = null;
-          updateCursor();
-          scheduleRender();
-          return;
-        }
-        const cell = updateHoverFromEvent(e);
-        if (!cell || cell.x !== click.cellX || cell.y !== click.cellY) {
-          click.canceled = true;
-        }
-        return;
-      }
-
       updateHoverFromEvent(e);
     });
 
@@ -791,44 +763,10 @@
         state.continuousPointerId = null;
         state.lastContinuousCellKey = null;
       }
-
-      if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
-        const click = state.pendingClick;
-        state.pendingClick = null;
-        const cell = screenToGrid(e.clientX, e.clientY);
-
-        if (
-          !click.canceled &&
-          state.activePointers.size === 0 &&
-          cell &&
-          click.cellX !== null &&
-          cell.x === click.cellX &&
-          cell.y === click.cellY
-        ) {
-          if (state.tool === 'pipette') {
-            const maskColor = PixelWar.Mask ? PixelWar.Mask.getPixelAt(cell.x, cell.y) : null;
-            callbacks.onPickColor(
-              cell.x,
-              cell.y,
-              maskColor || getPixelColor(cell.x, cell.y),
-              Boolean(maskColor)
-            );
-          } else if (state.tool === 'eraser') {
-            callbacks.onErasePixel(cell.x, cell.y);
-          } else if (state.tool === 'bucket') {
-            callbacks.onBucketFill(cell.x, cell.y);
-          } else if (state.tool === 'draw' || state.tool === 'magnet') {
-            callbacks.onPlacePixel(cell.x, cell.y);
-          }
-        }
-      }
     });
 
     global.addEventListener('pointercancel', (e) => {
       state.activePointers.delete(e.pointerId);
-      if (state.pendingClick && e.pointerId === state.pendingClick.pointerId) {
-        state.pendingClick = null;
-      }
       if (state.isPanning && e.pointerId === state.panPointerId) {
         state.isPanning = false;
         state.panPointerId = null;
@@ -885,7 +823,6 @@
       state.continuousPointerId = null;
       state.lastContinuousCellKey = null;
       state.activePointers.clear();
-      state.pendingClick = null;
       updateCursor();
     });
 
@@ -1117,7 +1054,6 @@
   function setTool(tool) {
     const allowed = ['pipette', 'move-mask', 'eraser', 'pan', 'magnet', 'continuous', 'bucket'];
     state.tool = allowed.includes(tool) ? tool : 'draw';
-    state.pendingClick = null;
     state.isContinuousPainting = false;
     state.continuousPointerId = null;
     state.lastContinuousCellKey = null;
