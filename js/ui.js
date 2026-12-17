@@ -1016,15 +1016,18 @@
     }
   }
 
-  function commitSinglePixel(x, y, colorToPlace, user, maskMeta) {
-    const wasNonConformant =
-      Boolean(maskMeta && !maskMeta.conformant && Mask.isColorClose(colorToPlace, maskMeta.color));
+  function commitSinglePixel(x, y, colorToPlace, user) {
+    const existingPixel = Storage.getPixel(x, y);
+    const isNewOrChanged =
+      !existingPixel ||
+      !existingPixel.color ||
+      existingPixel.color.toUpperCase() !== colorToPlace.toUpperCase();
 
     recordLocalAction(`${x},${y}`, colorToPlace);
     Storage.savePixel(x, y, colorToPlace, user.username);
     Canvas.setPixel(x, y, colorToPlace, true, 'place');
 
-    if (wasNonConformant) {
+    if (isNewOrChanged) {
       const chargeRes = Rules.recordUsefulPixel(user.id, x, y);
       if (chargeRes.charged) {
         showToast('+1 charge d\'atelier prête !', 'success');
@@ -1143,7 +1146,7 @@
 
     const cap = Rules.getWorkshopState(user.id);
     if (cap.charges < 1) {
-      showToast('Plus de charge dispo (pose 500 px sur un masque pour recharger).', 'warning');
+      showToast('Plus de charge dispo (pose 500 px pour recharger).', 'warning');
       Canvas.setTool('draw');
       syncToolButtons();
       return false;
@@ -1872,7 +1875,7 @@
       showToast(
         highlighterActive
           ? 'Surligneur activé (couleur exacte).'
-          : 'Surligneur coupé.',
+          : 'Surligneur désactivé.',
         'info'
       );
       return;
@@ -1896,7 +1899,7 @@
       }
       const cap = Rules.getWorkshopState(user.id);
       if (cap.charges < 1) {
-        showToast('Plus de charge dispo (pose 500 px sur un masque pour recharger).', 'warning');
+        showToast('Plus de charge dispo (pose 500 px pour recharger).', 'warning');
         return;
       }
       if (stats.lastBucketAt && Date.now() - stats.lastBucketAt < Config.WORKSHOP.BUCKET_COOLDOWN_MS) {
@@ -1932,7 +1935,7 @@
     }
 
     if (!Rules.consumeWorkshopCharge(user.id)) {
-      showToast('Plus de charge dispo (pose 500 px sur un masque pour recharger).', 'warning');
+      showToast('Plus de charge dispo (pose 500 px pour recharger).', 'warning');
       return;
     }
 
@@ -1974,7 +1977,7 @@
     dom.capUsefulLabel.textContent =
       cap.charges >= cap.maxCharges
         ? 'Plein (3 / 3)'
-        : `${cap.usefulPixels} / ${cap.usefulTarget} px sur un masque`;
+        : `${cap.usefulPixels} / ${cap.usefulTarget} px`;
 
     if (cap.charges >= cap.maxCharges) {
       dom.capThermal.textContent = 'Max';
@@ -2023,8 +2026,8 @@
         unlocked: unlocks.highlighter,
         active: highlighterActive,
         req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 3 000 px`,
-        desc: 'Allume sur ton masque les cases qui ont exactement la couleur que tu as en main.',
-        btnLabel: highlighterActive ? 'Couper' : 'Allumer'
+        desc: 'Surligne sur ton masque les cases qui ont exactement la couleur que tu as en main.',
+        btnLabel: highlighterActive ? 'Désactiver' : 'Activer'
       },
       {
         id: 'magnet',
@@ -2034,7 +2037,7 @@
         active: activeTimedTool && activeTimedTool.tool === 'magnet',
         req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 15 000 px`,
         desc: 'Clique sur le masque pour poser direct la bonne couleur. Ne touche pas hors masque ni aux pixels des autres.',
-        btnLabel: activeTimedTool && activeTimedTool.tool === 'magnet' ? 'Stop' : 'Activer'
+        btnLabel: activeTimedTool && activeTimedTool.tool === 'magnet' ? 'Désactiver' : 'Activer'
       },
       {
         id: 'continuous',
@@ -2044,7 +2047,7 @@
         active: activeTimedTool && activeTimedTool.tool === 'continuous',
         req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 45 000 px`,
         desc: 'Garde le clic appuyé pour remplir ton masque en glissant, avec la bonne couleur. Ignore les pixels des autres.',
-        btnLabel: activeTimedTool && activeTimedTool.tool === 'continuous' ? 'Stop' : 'Activer'
+        btnLabel: activeTimedTool && activeTimedTool.tool === 'continuous' ? 'Désactiver' : 'Activer'
       },
       {
         id: 'bucket',
@@ -2054,7 +2057,7 @@
         active: tool === 'bucket',
         req: `${stats.pixelsPlaced.toLocaleString('fr-FR')} / 100 000 px`,
         desc: 'Remplit d\'un clic une petite zone de la même couleur dans ton masque (16 pixels max, sans écraser les autres).',
-        btnLabel: tool === 'bucket' ? 'Annuler' : 'Armer'
+        btnLabel: tool === 'bucket' ? 'Désactiver' : 'Activer'
       }
     ];
 
