@@ -16,6 +16,8 @@
   let canvasCache = {};
   let leaderboardCache = [];
   let sharedMasksCache = [];
+  let cosmeticsById = new Map();
+  let cosmeticsByUsername = new Map();
   let ownWorkshopStats = {
     masks500: 0,
     masks800: 0,
@@ -44,7 +46,9 @@
     onGridResize: () => {},
     onLeaderboardChange: () => {},
     onSharedMasksChange: () => {},
-    onOwnStatsChange: () => {}
+    onOwnStatsChange: () => {},
+    onCosmeticsChange: () => {},
+    onRemotePixelEffect: () => {}
   };
 
   function getPresenceKey() {
@@ -172,8 +176,65 @@
 
     if (!error && Array.isArray(data)) {
       leaderboardCache = sortLeaderboard(data.slice());
+      rebuildCosmeticsUsernameIndex();
     }
     return leaderboardCache;
+  }
+
+  function normalizeCosmeticsRow(row) {
+    if (!row || !row.user_id) return null;
+    const shelf = Array.isArray(row.shelf_layout) ? row.shelf_layout.slice(0, 6) : [null, null, null, null, null, null];
+    while (shelf.length < 6) shelf.push(null);
+    return {
+      user_id: row.user_id,
+      tokens: Number(row.tokens || 0),
+      last_token_pixel_milestone: Number(row.last_token_pixel_milestone || 0),
+      inventory: row.inventory && typeof row.inventory === 'object' ? row.inventory : {},
+      discovered_recipes: Array.isArray(row.discovered_recipes) ? row.discovered_recipes : [],
+      equipped_effect: typeof row.equipped_effect === 'string' ? row.equipped_effect : 'effect_classic',
+      equipped_badges: Array.isArray(row.equipped_badges) ? row.equipped_badges.slice(0, 3) : [],
+      profile_frame: typeof row.profile_frame === 'string' ? row.profile_frame : 'frame_default',
+      shelf_layout: shelf
+    };
+  }
+
+  function rebuildCosmeticsUsernameIndex() {
+    cosmeticsByUsername = new Map();
+    for (const row of leaderboardCache) {
+      const cos = cosmeticsById.get(row.user_id);
+      if (cos && row.username) {
+        cosmeticsByUsername.set(row.username.toLowerCase(), cos);
+      }
+    }
+    if (currentUser && currentUser.username) {
+      const own = cosmeticsById.get(currentUser.id);
+      if (own) {
+        cosmeticsByUsername.set(currentUser.username.toLowerCase(), own);
+      }
+    }
+  }
+
+  async function loadAllCosmetics() {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      cosmeticsById = new Map();
+      cosmeticsByUsername = new Map();
+      return;
+    }
+
+    const { data, error } = await sb
+      .from('player_cosmetics')
+      .select('user_id, tokens, last_token_pixel_milestone, inventory, discovered_recipes, equipped_effect, equipped_badges, profile_frame, shelf_layout');
+
+    if (!error && Array.isArray(data)) {
+      const next = new Map();
+      for (const raw of data) {
+        const norm = normalizeCosmeticsRow(raw);
+        if (norm) next.set(norm.user_id, norm);
+      }
+      cosmeticsById = next;
+      rebuildCosmeticsUsernameIndex();
+    }
   }
 
   async function loadOwnWorkshopStats() {
@@ -278,6 +339,10 @@
         canvasCache = {};
         callbacks.onCanvasReset();
       })
+      .on('broadcast', { event: 'pixel_effect' }, ({ payload }) => {
+        if (!payload || typeof payload.x !== 'number' || typeof payload.y !== 'number') return;
+        callbacks.onRemotePixelEffect(payload);
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'profiles' },
@@ -355,6 +420,23 @@
           loadSharedMasks().then((list) => callbacks.onSharedMasksChange(list.slice()));
         }
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'player_cosmetics' },
+        (payload) => {
+          if (payload.eventType === 'DELETE' && payload.old && payload.old.user_id) {
+            cosmeticsById.delete(payload.old.user_id);
+            rebuildCosmeticsUsernameIndex();
+            callbacks.onCosmeticsChange(getOwnCosmetics());
+            return;
+          }
+          const norm = normalizeCosmeticsRow(payload.new);
+          if (!norm) return;
+          cosmeticsById.set(norm.user_id, norm);
+          rebuildCosmeticsUsernameIndex();
+          callbacks.onCosmeticsChange(getOwnCosmetics());
+        }
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           if (global.navigator && global.navigator.onLine === false) {
@@ -411,10 +493,13 @@
         if (currentUser !== null) {
           currentUser = null;
           sharedMasksCache = [];
+          cosmeticsById = new Map();
+          cosmeticsByUsername = new Map();
           ownWorkshopStats = { masks500: 0, masks800: 0, masksCompleted: 0, lastBucketAt: 0 };
           callbacks.onUserChange(null);
           callbacks.onSharedMasksChange([]);
           callbacks.onOwnStatsChange(getCurrentUserStats());
+          callbacks.onCosmeticsChange(null);
         }
         return;
       }
@@ -422,10 +507,11 @@
       if (!currentUser || currentUser.id !== uid) {
         fetchOwnProfile(uid).then(async (profile) => {
           currentUser = profile;
-          await Promise.all([loadSharedMasks(), loadOwnWorkshopStats()]);
+          await Promise.all([loadSharedMasks(), loadOwnWorkshopStats(), loadAllCosmetics()]);
           callbacks.onUserChange(currentUser);
           callbacks.onSharedMasksChange(getSharedMasks());
           callbacks.onOwnStatsChange(getCurrentUserStats());
+          callbacks.onCosmeticsChange(getOwnCosmetics());
         });
       }
     });
@@ -458,7 +544,8 @@
       loadAllPixels(),
       loadLeaderboard(),
       loadSharedMasks(),
-      loadOwnWorkshopStats()
+      loadOwnWorkshopStats(),
+      loadAllCosmetics()
     ]);
     subscribeRealtime();
   }
@@ -681,9 +768,10 @@
     }
 
     currentUser = profile;
-    await Promise.all([loadSharedMasks(), loadOwnWorkshopStats()]);
+    await Promise.all([loadSharedMasks(), loadOwnWorkshopStats(), loadAllCosmetics()]);
     callbacks.onSharedMasksChange(getSharedMasks());
     callbacks.onOwnStatsChange(getCurrentUserStats());
+    callbacks.onCosmeticsChange(getOwnCosmetics());
     return { ok: true, user: profile };
   }
 
@@ -741,12 +829,128 @@
     const sb = getClient();
     currentUser = null;
     sharedMasksCache = [];
+    cosmeticsById = new Map();
+    cosmeticsByUsername = new Map();
     ownWorkshopStats = { masks500: 0, masks800: 0, masksCompleted: 0, lastBucketAt: 0 };
     if (sb) {
       await sb.auth.signOut();
     }
     callbacks.onSharedMasksChange([]);
     callbacks.onOwnStatsChange(getCurrentUserStats());
+    callbacks.onCosmeticsChange(null);
+  }
+
+  function getOwnCosmetics() {
+    if (!currentUser) return null;
+    return cosmeticsById.get(currentUser.id) || {
+      user_id: currentUser.id,
+      tokens: 0,
+      last_token_pixel_milestone: 0,
+      inventory: {},
+      discovered_recipes: [],
+      equipped_effect: 'effect_classic',
+      equipped_badges: [],
+      profile_frame: 'frame_default',
+      shelf_layout: [null, null, null, null, null, null]
+    };
+  }
+
+  function getPlayerCosmeticsById(userId) {
+    if (!userId) return null;
+    return cosmeticsById.get(userId) || null;
+  }
+
+  function getPlayerCosmeticsByUsername(username) {
+    if (!username) return null;
+    return cosmeticsByUsername.get(username.toLowerCase()) || null;
+  }
+
+  function mergeOwnCosmeticsPatch(patch) {
+    if (!currentUser || !patch) return;
+    const base = getOwnCosmetics();
+    const merged = normalizeCosmeticsRow({ ...base, ...patch, user_id: currentUser.id });
+    cosmeticsById.set(currentUser.id, merged);
+    rebuildCosmeticsUsernameIndex();
+    callbacks.onCosmeticsChange(merged);
+  }
+
+  async function syncLootTokens(tryBonus = false) {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) return { ok: false };
+
+    const { data, error } = await sb.rpc('sync_loot_tokens', {
+      p_try_bonus: Boolean(tryBonus)
+    });
+    if (error || !data) {
+      return { ok: false, error: error && error.message };
+    }
+    mergeOwnCosmeticsPatch(data);
+    return { ok: true, ...data };
+  }
+
+  async function openCapsule() {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      return { ok: false, error: 'Connecte-toi avec un compte validé pour ouvrir une capsule.' };
+    }
+    const { data, error } = await sb.rpc('open_capsule');
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Impossible d\'ouvrir la capsule.' };
+    }
+    mergeOwnCosmeticsPatch({ tokens: data.tokens, inventory: data.inventory });
+    return { ok: true, ...data };
+  }
+
+  async function fuseItems(mode, itemIds) {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      return { ok: false, error: 'Connecte-toi avec un compte validé pour fusionner.' };
+    }
+    const { data, error } = await sb.rpc('fuse_items', {
+      p_mode: mode,
+      p_item_ids: itemIds
+    });
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Impossible de lancer la fusion.' };
+    }
+    mergeOwnCosmeticsPatch({
+      inventory: data.inventory,
+      discovered_recipes: data.discovered_recipes
+    });
+    return { ok: true, ...data };
+  }
+
+  async function saveAtelierProfile({ equippedEffect, equippedBadges, profileFrame, shelfLayout }) {
+    const sb = getClient();
+    if (!sb || !currentUser || !currentUser.approved) {
+      return { ok: false, error: 'Connecte-toi avec un compte validé.' };
+    }
+    const { data, error } = await sb.rpc('save_atelier_profile', {
+      p_equipped_effect: equippedEffect || 'effect_classic',
+      p_equipped_badges: Array.isArray(equippedBadges) ? equippedBadges : [],
+      p_profile_frame: profileFrame || 'frame_default',
+      p_shelf_layout: Array.isArray(shelfLayout) ? shelfLayout : [null, null, null, null, null, null]
+    });
+    if (error || !data) {
+      return { ok: false, error: (error && error.message) || 'Impossible d\'enregistrer la carte.' };
+    }
+    mergeOwnCosmeticsPatch(data);
+    return { ok: true, ...data };
+  }
+
+  function broadcastPixelEffect(x, y, color, effectId) {
+    if (!realtimeChannel || !currentUser || !effectId || effectId === 'effect_classic') return;
+    realtimeChannel.send({
+      type: 'broadcast',
+      event: 'pixel_effect',
+      payload: {
+        x,
+        y,
+        color,
+        effectId,
+        userId: currentUser.id
+      }
+    }).catch(() => {});
   }
 
   function getOnlineCount() {
@@ -966,6 +1170,14 @@
     publishSharedMask,
     deleteSharedMask,
     getRadarData,
+    getOwnCosmetics,
+    getPlayerCosmeticsById,
+    getPlayerCosmeticsByUsername,
+    syncLootTokens,
+    openCapsule,
+    fuseItems,
+    saveAtelierProfile,
+    broadcastPixelEffect,
     getCanvas,
     getPixel,
     savePixel,

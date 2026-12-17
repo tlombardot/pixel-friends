@@ -382,6 +382,89 @@
       ctx.strokeStyle = `rgba(255, 190, 46, ${(1 - t) * 0.85})`;
       ctx.lineWidth = 2;
       ctx.strokeRect(cx - ringSize / 2, cy - ringSize / 2, ringSize, ringSize);
+
+      // Effets visuels cosmétiques équipés (sans impact sur la toile)
+      const eff = anim.effectId || 'effect_classic';
+      const alpha = Math.max(0, 1 - t);
+      const pxUnit = Math.max(2, Math.round(state.scale * 0.28));
+
+      if (eff === 'effect_sparks') {
+        const dist = state.scale * (0.65 + t * 1.45);
+        const dirs = [
+          [1, 1], [1, -1], [-1, 1], [-1, -1]
+        ];
+        ctx.fillStyle = `rgba(255, 224, 92, ${alpha})`;
+        for (const [dx, dy] of dirs) {
+          ctx.fillRect(cx + dx * dist - pxUnit / 2, cy + dy * dist - pxUnit / 2, pxUnit, pxUnit);
+        }
+      } else if (eff === 'effect_bubbles') {
+        const rise = state.scale * (0.4 + t * 2.1);
+        const offsets = [-0.55, -0.15, 0.3, 0.6];
+        ctx.strokeStyle = `rgba(81, 233, 244, ${alpha})`;
+        ctx.lineWidth = 1.5;
+        offsets.forEach((ox, idx) => {
+          const rSize = Math.max(3, pxUnit + (idx % 2));
+          ctx.strokeRect(
+            cx + ox * state.scale - rSize / 2,
+            cy - rise * (0.7 + idx * 0.18) - rSize / 2,
+            rSize,
+            rSize
+          );
+        });
+      } else if (eff === 'effect_neon_wave') {
+        const r1 = state.scale * (1 + t * 1.8);
+        const r2 = state.scale * (1 + Math.max(0, t - 0.18) * 1.6);
+        ctx.strokeStyle = `rgba(81, 233, 244, ${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cx - r1 / 2, cy - r1 / 2, r1, r1);
+        ctx.strokeStyle = `rgba(180, 74, 192, ${alpha})`;
+        ctx.strokeRect(cx - r2 / 2, cy - r2 / 2, r2, r2);
+      } else if (eff === 'effect_confetti') {
+        const colors = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#b44ac0', '#ffffff'];
+        const angles = [0.3, 1.2, 2.1, 3.0, 4.1, 5.2];
+        angles.forEach((ang, idx) => {
+          const d = state.scale * (0.5 + t * 1.7);
+          const gx = cx + Math.cos(ang) * d;
+          const gy = cy + Math.sin(ang) * d + t * t * state.scale * 0.9;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = colors[idx];
+          ctx.fillRect(gx - pxUnit / 2, gy - pxUnit / 2, pxUnit, pxUnit);
+        });
+        ctx.globalAlpha = 1;
+      } else if (eff === 'effect_gold_star') {
+        const arm = state.scale * (0.9 + t * 1.4);
+        ctx.fillStyle = `rgba(255, 214, 53, ${alpha})`;
+        ctx.fillRect(cx - arm, cy - pxUnit / 2, arm * 2, pxUnit);
+        ctx.fillRect(cx - pxUnit / 2, cy - arm, pxUnit, arm * 2);
+      } else if (eff === 'effect_pixel_burst') {
+        const d = state.scale * (0.55 + t * 1.9);
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = i % 2 === 0 ? anim.color : '#ffbe2e';
+          ctx.fillRect(cx + Math.cos(a) * d - pxUnit / 2, cy + Math.sin(a) * d - pxUnit / 2, pxUnit, pxUnit);
+        }
+        ctx.globalAlpha = 1;
+      } else if (eff === 'effect_glitch') {
+        const jitter = ((Math.floor(now / 35) % 3) - 1) * Math.max(2, state.scale * 0.35);
+        const bw = Math.max(4, state.scale * 1.1);
+        const bh = Math.max(2, state.scale * 0.28);
+        ctx.fillStyle = `rgba(81, 233, 244, ${alpha * 0.9})`;
+        ctx.fillRect(cx - bw / 2 - jitter, cy - state.scale * 0.45, bw, bh);
+        ctx.fillStyle = `rgba(255, 71, 87, ${alpha * 0.9})`;
+        ctx.fillRect(cx - bw / 2 + jitter, cy + state.scale * 0.2, bw, bh);
+      } else if (eff === 'effect_chroma_nova') {
+        const chroma = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#b44ac0', '#ffffff'];
+        const ringR = state.scale * (0.85 + t * 1.85);
+        const rot = t * Math.PI;
+        for (let i = 0; i < 6; i++) {
+          const a = rot + (i * Math.PI) / 3;
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = chroma[i];
+          ctx.fillRect(cx + Math.cos(a) * ringR - pxUnit / 2, cy + Math.sin(a) * ringR - pxUnit / 2, pxUnit, pxUnit);
+        }
+        ctx.globalAlpha = 1;
+      }
       ctx.restore();
     }
 
@@ -896,7 +979,7 @@
   /**
    * Met à jour un pixel sur le buffer hors-écran avec animation de pose ou de gomme.
    */
-  function setPixel(x, y, color, animate = false, kind = 'place') {
+  function setPixel(x, y, color, animate = false, kind = 'place', effectId = 'effect_classic') {
     if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) return;
     if (kind === 'erase' || !color) {
       bufferCtx.clearRect(x, y, 1, 1);
@@ -912,10 +995,29 @@
         y,
         color,
         kind: kind === 'erase' ? 'erase' : 'place',
+        effectId: effectId || 'effect_classic',
         startTime: global.performance.now(),
-        duration: kind === 'erase' ? 220 : 280
+        duration: kind === 'erase' ? 220 : (effectId && effectId !== 'effect_classic' ? 420 : 280)
       });
     }
+    scheduleRender();
+  }
+
+  /**
+   * Joue uniquement un effet visuel à la coordonnée (x, y) sans modifier le pixel.
+   */
+  function playEffect(x, y, color, effectId = 'effect_classic') {
+    if (x < 0 || x >= state.gridWidth || y < 0 || y >= state.gridHeight) return;
+    state.animations = state.animations.filter((a) => a.x !== x || a.y !== y);
+    state.animations.push({
+      x,
+      y,
+      color: color || '#ffffff',
+      kind: 'place',
+      effectId: effectId || 'effect_classic',
+      startTime: global.performance.now(),
+      duration: 420
+    });
     scheduleRender();
   }
 
@@ -1088,6 +1190,7 @@
     setGridSize,
     loadFromStorage,
     setPixel,
+    playEffect,
     getPixelColor,
     zoomBy,
     panBy,

@@ -61,13 +61,21 @@
       })
     }),
 
-    // Clés de persistance locale (masque, couleurs, caméra, dernière visite, atelier)
+    // Cosmétiques & Distributeur à Capsules
+    COSMETICS: Object.freeze({
+      TOKEN_MILESTONE_PIXELS: 1500,
+      BONUS_DROP_CHECK_EVERY: 12,
+      SHELF_SLOTS: 6
+    }),
+
+    // Clés de persistance locale (masque, couleurs, caméra, dernière visite, atelier, cosmétiques)
     STORAGE_KEYS: Object.freeze({
       MASK: 'pixelwar_mask_v1',
       RECENT_COLORS: 'pixelwar_recent_colors_v1',
       VIEW: 'pixelwar_view_v1',
       LAST_VISIT: 'pixelwar_last_visit_v1',
-      WORKSHOP: 'pixelwar_workshop_v1'
+      WORKSHOP: 'pixelwar_workshop_v1',
+      SHOW_OTHER_EFFECTS: 'pixelwar_other_effects_v1'
     }),
 
     // Configuration publique Supabase (sécurisée par RLS côté Postgres)

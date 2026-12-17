@@ -11,6 +11,8 @@
   const Rules = PixelWar.Rules;
   const Mask = PixelWar.Mask;
   const Canvas = PixelWar.Canvas;
+  const Cosmetics = PixelWar.Cosmetics;
+  const CosmeticsCatalog = PixelWar.CosmeticsCatalog;
 
   let selectedColor = Config.PALETTE[6]; // Orange-rouge vif par défaut
   let hsvState = { h: 16, s: 1, v: 1 };
@@ -18,6 +20,9 @@
   let isDraggingWheel = false;
   let lastHover = { x: null, y: null };
   const recentLocalActions = new Map();
+  const remoteEffects = new Map();
+  let placementsSinceTokenCheck = 0;
+  let tokenSyncInFlight = false;
   let lastActionAt = 0;
   let lastQuickPickAt = 0;
   let toastTimer = null;
@@ -561,7 +566,20 @@
     const color = pixel ? pixel.color : Config.DEFAULT_COLOR;
     dom.hoverSwatch.style.backgroundColor = color;
     dom.hoverCoords.textContent = `(${x}, ${y})`;
-    dom.hoverAuthor.textContent = pixel && pixel.author ? `Par ${pixel.author}` : 'Pixel vierge';
+    dom.hoverAuthor.innerHTML = '';
+    if (pixel && pixel.author) {
+      const cos = Storage.getPlayerCosmeticsByUsername(pixel.author);
+      const primaryBadgeId = cos && Array.isArray(cos.equipped_badges) ? cos.equipped_badges[0] : null;
+      if (primaryBadgeId && CosmeticsCatalog) {
+        const chip = CosmeticsCatalog.createBadgeChip(primaryBadgeId, 12);
+        if (chip) dom.hoverAuthor.appendChild(chip);
+      }
+      const txt = document.createElement('span');
+      txt.textContent = `Par ${pixel.author}`;
+      dom.hoverAuthor.appendChild(txt);
+    } else {
+      dom.hoverAuthor.textContent = 'Pixel vierge';
+    }
 
     const maskHex = Mask.getPixelAt(x, y);
     if (maskHex) {
@@ -655,27 +673,6 @@
     dom.maskPillPct.textContent = `${percent}%`;
     dom.maskPillFill.style.width = `${percent}%`;
     dom.maskProgressPill.classList.toggle('mask-progress--done', isDone);
-
-    if (isDone && total >= 300) {
-      const user = Storage.getCurrentUser();
-      const sig = Mask.getMaskSignature();
-      if (user && user.approved && sig && !claimedMaskSigs.has(sig)) {
-        claimedMaskSigs.add(sig);
-        Storage.claimMaskCompletion(
-          sig,
-          total,
-          maskState.x,
-          maskState.y,
-          maskState.width,
-          maskState.height
-        ).then((res) => {
-          if (res && res.credited) {
-            showToast(`Masque validé ! Chantiers terminés : ${res.masks_completed}`, 'success');
-            renderWorkshopPanel();
-          }
-        });
-      }
-    }
 
     if (highlighterActive) {
       refreshHighlighterOverlay();
@@ -829,6 +826,7 @@
     clearInlineConfirm();
     dom.accountModal.classList.add('hidden');
     dom.adminModal.classList.add('hidden');
+    if (Cosmetics) Cosmetics.closeAll();
     if (dom.btnResetCanvas) {
       dom.btnResetCanvas.textContent = 'Réinitialiser la toile';
       dom.btnResetCanvas.classList.remove('btn--confirming');
@@ -1016,6 +1014,33 @@
     }
   }
 
+  function maybeSyncLootTokens(force = false) {
+    const user = Storage.getCurrentUser();
+    if (!user || !user.approved || tokenSyncInFlight) return;
+    const every = (Config.COSMETICS && Config.COSMETICS.BONUS_DROP_CHECK_EVERY) || 12;
+    if (!force && placementsSinceTokenCheck < every) return;
+    placementsSinceTokenCheck = 0;
+    tokenSyncInFlight = true;
+
+    Storage.syncLootTokens(true)
+      .then((res) => {
+        if (!res || !res.ok) return;
+        const gained = Number(res.milestone_earned || 0) + Number(res.bonus_earned || 0);
+        if (gained > 0) {
+          showToast(
+            res.bonus_earned > 0
+              ? `Drop bonus ! +${gained} jeton Capsule gagné !`
+              : `+${gained} jeton Capsule gagné !`,
+            'success'
+          );
+        }
+        if (Cosmetics) Cosmetics.refresh();
+      })
+      .finally(() => {
+        tokenSyncInFlight = false;
+      });
+  }
+
   function commitSinglePixel(x, y, colorToPlace, user) {
     const existingPixel = Storage.getPixel(x, y);
     const isNewOrChanged =
@@ -1023,9 +1048,13 @@
       !existingPixel.color ||
       existingPixel.color.toUpperCase() !== colorToPlace.toUpperCase();
 
+    const ownCos = Storage.getOwnCosmetics();
+    const effectId = (ownCos && ownCos.equipped_effect) || 'effect_classic';
+
     recordLocalAction(`${x},${y}`, colorToPlace);
     Storage.savePixel(x, y, colorToPlace, user.username);
-    Canvas.setPixel(x, y, colorToPlace, true, 'place');
+    Canvas.setPixel(x, y, colorToPlace, true, 'place', effectId);
+    Storage.broadcastPixelEffect(x, y, colorToPlace, effectId);
 
     if (isNewOrChanged) {
       const chargeRes = Rules.recordUsefulPixel(user.id, x, y);
@@ -1033,6 +1062,8 @@
         showToast('+1 charge d\'atelier prête !', 'success');
       }
       renderWorkshopPanel();
+      placementsSinceTokenCheck += 1;
+      maybeSyncLootTokens(false);
     }
 
     updateMaskProgress();
@@ -2190,6 +2221,14 @@
 
       player.append(badge, name);
 
+      const pCos = Storage.getPlayerCosmeticsById(entry.user_id);
+      if (pCos && Array.isArray(pCos.equipped_badges) && CosmeticsCatalog) {
+        for (const bid of pCos.equipped_badges.slice(0, 3)) {
+          const chip = CosmeticsCatalog.createBadgeChip(bid, 12);
+          if (chip) player.appendChild(chip);
+        }
+      }
+
       const score = document.createElement('span');
       score.className = 'leaderboard-row__score';
       score.textContent = `${entry.pixels_placed.toLocaleString('fr-FR')} px`;
@@ -2205,6 +2244,19 @@
 
       track.appendChild(bar);
       row.append(top, track);
+
+      if (Cosmetics) {
+        row.classList.add('leaderboard-row--clickable');
+        row.title = `Voir la Carte d'Atelier de ${entry.username}`;
+        row.addEventListener('click', () => {
+          Cosmetics.openPlayerCard({
+            userId: entry.user_id,
+            username: entry.username,
+            pixelsPlaced: entry.pixels_placed,
+            rank
+          });
+        });
+      }
       dom.leaderboardList.appendChild(row);
     });
   }
@@ -2476,6 +2528,7 @@
       if (key === 'l') { e.preventDefault(); toggleLeaderboard(); return; }
       if (key === 'n') { e.preventDefault(); toggleRadar(); return; }
       if (key === 'a') { e.preventDefault(); toggleWorkshop(); return; }
+      if (key === 'k' && Cosmetics) { e.preventDefault(); Cosmetics.open('capsules'); return; }
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
         e.preventDefault();
         Canvas.zoomBy(1.3);
@@ -2517,6 +2570,13 @@
     Canvas.setSelectedColor(selectedColor);
 
     dom.btnGrid.classList.toggle('keycap--active', Canvas.isGridVisible());
+    if (Cosmetics) {
+      Cosmetics.init({
+        onToast: showToast,
+        onModalClose: focusCanvas,
+        onEquipEffect: () => {}
+      });
+    }
     bindEvents();
 
     await Storage.init({
@@ -2528,19 +2588,37 @@
           recent &&
           recent.color === nextColor &&
           Date.now() - recent.time < 4000;
+        const remoteEff = remoteEffects.get(key);
+        const hasRecentRemoteEffect = remoteEff && Date.now() - remoteEff.time < 2500;
+        if (hasRecentRemoteEffect) remoteEffects.delete(key);
 
         Canvas.setPixel(
           x,
           y,
           pixel ? pixel.color : Config.DEFAULT_COLOR,
-          !isRecentEcho,
-          pixel ? 'place' : 'erase'
+          !isRecentEcho && !hasRecentRemoteEffect,
+          pixel ? 'place' : 'erase',
+          hasRecentRemoteEffect ? remoteEff.effectId : 'effect_classic'
         );
         if (lastHover.x === x && lastHover.y === y) {
           updateHoverTooltip(x, y);
         }
         scheduleMaskProgressUpdate();
         scheduleRadarRefresh();
+      },
+      onRemotePixelEffect: (payload) => {
+        if (!Cosmetics || !Cosmetics.showOtherEffectsEnabled()) return;
+        const currentUser = Storage.getCurrentUser();
+        if (currentUser && payload.userId === currentUser.id) return;
+        const key = `${payload.x},${payload.y}`;
+        remoteEffects.set(key, { effectId: payload.effectId, time: Date.now() });
+        if (remoteEffects.size > 64) {
+          const nowTs = Date.now();
+          for (const [k, v] of remoteEffects.entries()) {
+            if (nowTs - v.time > 3000) remoteEffects.delete(k);
+          }
+        }
+        Canvas.playEffect(payload.x, payload.y, payload.color, payload.effectId);
       },
       onCanvasReset: () => {
         Canvas.loadFromStorage({});
@@ -2568,6 +2646,13 @@
       onLeaderboardChange: renderLeaderboard,
       onSharedMasksChange: renderSharedMasksList,
       onOwnStatsChange: renderWorkshopPanel,
+      onCosmeticsChange: () => {
+        if (Cosmetics) Cosmetics.refresh();
+        renderLeaderboard();
+        if (lastHover.x !== null && lastHover.y !== null) {
+          updateHoverTooltip(lastHover.x, lastHover.y);
+        }
+      },
       onRealtimeStatus: updateRealtimeStatus,
       onPresenceChange: updatePresenceCount,
       onPixelsReload: () => {
@@ -2592,6 +2677,8 @@
     refreshRadarData();
     renderWorkshopPanel();
     renderSharedMasksList();
+    if (Cosmetics) Cosmetics.refresh();
+    maybeSyncLootTokens(true);
     startWorkshopTicker();
     startUpdateChecker();
   }

@@ -1787,4 +1787,544 @@ input:focus {
     flex-direction: column;
     align-items: stretch;
   }
+
+  .capsule-machine,
+  .forge-bench {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tabs--4col {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* --- Cosmétiques : Capsules, Établi, Collection & Carte d'Atelier --- */
+.cos-modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tabs--4col {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.cos-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pixel-sprite {
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  flex-shrink: 0;
+}
+
+.hover-info__author {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.badge-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  background: var(--well);
+  border: 1px solid #4e4960;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.badge-chip--primary {
+  padding: 3px;
+  border-width: 2px;
+}
+
+.badge-chip--common { border-color: #9b95a8; }
+.badge-chip--rare { border-color: #51e9f4; }
+.badge-chip--epic { border-color: #c87cff; }
+.badge-chip--legendary { border-color: #ffbe2e; box-shadow: 0 0 6px rgba(255, 190, 46, 0.35); }
+
+.leaderboard-row--clickable {
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.08s ease;
+}
+
+.leaderboard-row--clickable:hover {
+  border-color: var(--amber);
+}
+
+.capsule-machine {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.capsule-visual {
+  width: 78px;
+  height: 78px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow-hard);
+}
+
+.capsule-visual__top {
+  flex: 1;
+  background: var(--accent);
+}
+
+.capsule-visual__band {
+  height: 8px;
+  background: var(--ink);
+}
+
+.capsule-visual__bottom {
+  flex: 1;
+  background: #f3eee4;
+}
+
+.capsule-visual--shaking {
+  animation: capsule-shake 0.14s steps(2, end) infinite;
+}
+
+@keyframes capsule-shake {
+  0% { transform: translate(-2px, -1px) rotate(-4deg); }
+  50% { transform: translate(2px, 1px) rotate(4deg); }
+  100% { transform: translate(-2px, 0) rotate(-3deg); }
+}
+
+.capsule-machine__info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reveal-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #1a1822;
+  border: 2px solid var(--amber);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-hard);
+  animation: reveal-pop 0.22s ease-out;
+}
+
+.reveal-card--common { border-color: #9b95a8; }
+.reveal-card--rare { border-color: #51e9f4; }
+.reveal-card--epic { border-color: #c87cff; }
+.reveal-card--legendary { border-color: #ffbe2e; background: #261f12; }
+.reveal-card--miss {
+  border-color: #5a546d;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+@keyframes reveal-pop {
+  from { transform: scale(0.95); opacity: 0.4; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.reveal-card__sprite {
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  flex-shrink: 0;
+}
+
+.reveal-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.reveal-card__tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reveal-card__title {
+  font-size: 14px;
+  color: var(--text-main);
+}
+
+.reveal-card__desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.rarity-tag,
+.new-tag {
+  padding: 1px 6px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.rarity-tag--common { background: #373344; color: #f3eee4; }
+.rarity-tag--rare { background: #143642; color: #51e9f4; }
+.rarity-tag--epic { background: #341d47; color: #d8a6ff; }
+.rarity-tag--legendary { background: #ffbe2e; color: #0a090d; }
+.new-tag { background: var(--mint); color: var(--ink); }
+
+.rarity-border--common { border-color: #6b657c !important; }
+.rarity-border--rare { border-color: #51e9f4 !important; }
+.rarity-border--epic { border-color: #c87cff !important; }
+.rarity-border--legendary { border-color: #ffbe2e !important; }
+
+/* Établi de fusion */
+.forge-bench {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.forge-slots,
+.editor-slots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.forge-slot,
+.editor-slot {
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--chassis);
+  border: 2px dashed #554f69;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.forge-slot--filled,
+.editor-slot--selected {
+  border-style: solid;
+  border-color: var(--amber);
+}
+
+.forge-bench__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.cos-inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.cos-item-btn {
+  position: relative;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--chassis);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.cos-item-btn:hover:not(:disabled) {
+  background: var(--key-hover);
+}
+
+.cos-item-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.cos-item-btn--equipped {
+  background: #172b21;
+  box-shadow: inset 0 0 0 1px var(--mint);
+}
+
+.cos-item-btn__count {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  background: rgba(10, 9, 13, 0.88);
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.recipe-book {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 165px;
+  overflow-y: auto;
+}
+
+.recipe-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  background: var(--well);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  font-size: 11px;
+}
+
+.recipe-row--known {
+  border-color: rgba(62, 224, 130, 0.55);
+}
+
+.recipe-row__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Collection */
+.collection-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.collection-filters {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  padding: 3px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.collection-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 6px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.collection-card--locked {
+  opacity: 0.65;
+}
+
+.collection-card__sprite {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--chassis);
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+}
+
+.collection-card__name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+
+.collection-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-family: var(--mono);
+}
+
+/* Carte d'Atelier & Étagère */
+.modal-card--profile {
+  max-width: 460px;
+}
+
+.card-editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cos-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 2px solid var(--well);
+}
+
+.atelier-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--well);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-hard);
+}
+
+.atelier-card--frame_blueprint {
+  background: #13223f;
+  border-color: #51e9f4;
+}
+
+.atelier-card--frame_crt {
+  background: #0d1f16;
+  border-color: #3ee082;
+}
+
+.atelier-card--frame_amber {
+  background: #281e12;
+  border-color: #ffbe2e;
+}
+
+.atelier-card--frame_neon {
+  background: #191229;
+  border-color: #c87cff;
+  box-shadow: 0 0 0 2px #51e9f4, var(--shadow-hard);
+}
+
+.atelier-card--frame_gold {
+  background: #261d0f;
+  border-color: #ffd635;
+}
+
+.atelier-card--frame_chroma {
+  background: #181624;
+  border-color: #ff5a36;
+  animation: chroma-frame 3s linear infinite;
+}
+
+@keyframes chroma-frame {
+  0% { border-color: #ff5a36; }
+  25% { border-color: #ffbe2e; }
+  50% { border-color: #3ee082; }
+  75% { border-color: #51e9f4; }
+  100% { border-color: #ff5a36; }
+}
+
+.atelier-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.atelier-card__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.atelier-card__name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atelier-card__username {
+  font-size: 15px;
+  color: var(--text-main);
+}
+
+.atelier-card__badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.atelier-shelf {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  padding: 8px 8px 10px;
+  background: rgba(10, 9, 13, 0.45);
+  border: 2px solid var(--ink);
+  border-bottom: 5px solid #593b25;
+  border-radius: 2px;
+}
+
+.atelier-shelf__slot {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+}
+
+.atelier-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
 }
