@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pixel Friends</title>
-  <link rel="stylesheet" href="style.css?v=2026-12-18-1" />
+  <link rel="stylesheet" href="style.css?v=2026-12-18-2" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
-  <script src="js/config.js?v=2026-12-18-1" defer></script>
-  <script src="js/storage.js?v=2026-12-18-1" defer></script>
-  <script src="js/rules.js?v=2026-12-18-1" defer></script>
-  <script src="js/mask.js?v=2026-12-18-1" defer></script>
-  <script src="js/cosmetics-catalog.js?v=2026-12-18-1" defer></script>
-  <script src="js/cosmetics.js?v=2026-12-18-1" defer></script>
-  <script src="js/canvas.js?v=2026-12-18-1" defer></script>
-  <script src="js/ui.js?v=2026-12-18-1" defer></script>
+  <script src="js/config.js?v=2026-12-18-2" defer></script>
+  <script src="js/storage.js?v=2026-12-18-2" defer></script>
+  <script src="js/rules.js?v=2026-12-18-2" defer></script>
+  <script src="js/mask.js?v=2026-12-18-2" defer></script>
+  <script src="js/cosmetics-catalog.js?v=2026-12-18-2" defer></script>
+  <script src="js/cosmetics.js?v=2026-12-18-2" defer></script>
+  <script src="js/canvas.js?v=2026-12-18-2" defer></script>
+  <script src="js/ui.js?v=2026-12-18-2" defer></script>
 </head>
 <body>
   <!-- Toile plein écran -->
@@ -481,13 +481,18 @@
 
   <!-- Modale Panneau Admin -->
   <div id="admin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
-    <div class="modal-card modal-card--wide">
+    <div class="modal-card modal-card--admin">
       <div class="modal-header">
         <h2 id="admin-modal-title">Panneau Administrateur</h2>
         <button type="button" class="icon-close" data-close-modal aria-label="Fermer">&times;</button>
       </div>
 
-      <div class="admin-sections">
+      <div class="tabs" role="tablist">
+        <button id="tab-admin-manage" type="button" class="tab-btn tab-btn--active" role="tab" aria-selected="true">Gestion</button>
+        <button id="tab-admin-lab" type="button" class="tab-btn" role="tab" aria-selected="false">Labo de test</button>
+      </div>
+
+      <div id="admin-manage-view" class="admin-sections">
         <section class="admin-section">
           <h3>Comptes en attente</h3>
           <div id="admin-pending-list" class="admin-list"></div>
@@ -530,6 +535,83 @@
             <p class="muted-text">Efface tous les pixels posés sur la toile.</p>
           </div>
           <button id="btn-reset-canvas" type="button" class="btn btn--danger">Réinitialiser la toile</button>
+        </section>
+      </div>
+
+      <!-- Sandbox QA locale réservée à l'admin (zéro écriture en base) -->
+      <div id="admin-lab-view" class="admin-lab hidden">
+        <p class="muted-text">Environnement de test local — aucune écriture sur Supabase, aucun jeton dépensé.</p>
+
+        <section class="lab-section">
+          <div class="lab-section__head">
+            <h3>1. Testeur des 9 effets de pose</h3>
+            <button id="btn-lab-play-canvas" type="button" class="hw-btn hw-btn--sm">Jouer sur la toile</button>
+          </div>
+          <div class="lab-effect-stage">
+            <div class="lab-effect-left">
+              <button id="btn-lab-replay-effect" type="button" class="lab-effect-box" title="Cliquer pour rejouer">
+                <canvas id="lab-effect-canvas" width="140" height="140" aria-label="Aperçu effet Labo"></canvas>
+              </button>
+              <div class="lab-bg-row">
+                <button type="button" class="seg-btn seg-btn--active" data-lab-bg="checker">Damier</button>
+                <button type="button" class="seg-btn" data-lab-bg="dark">Sombre</button>
+                <button type="button" class="seg-btn" data-lab-bg="light">Clair</button>
+              </div>
+              <div id="lab-swatches" class="lab-swatches"></div>
+            </div>
+            <div id="lab-effect-picker" class="cos-chips-row"></div>
+          </div>
+        </section>
+
+        <section class="lab-section">
+          <h3>2. Testeur des 7 cadres (Carte + Infobulle survol)</h3>
+          <div id="lab-frame-picker" class="cos-chips-row"></div>
+          <div id="lab-card-preview"></div>
+          <div id="lab-hover-preview" class="hw-panel hover-info lab-hover-preview"></div>
+        </section>
+
+        <section class="lab-section">
+          <div class="lab-section__head">
+            <h3>3. Simulateur de roulette (0 jeton)</h3>
+            <div class="lab-spin-controls">
+              <select id="lab-roulette-rarity" class="lab-select" aria-label="Rareté cible">
+                <option value="">Aléatoire</option>
+                <option value="common">Commun (58%)</option>
+                <option value="rare">Rare (28%)</option>
+                <option value="epic">Épique (11%)</option>
+                <option value="legendary">Légendaire (3%)</option>
+              </select>
+              <button id="btn-lab-spin" type="button" class="btn btn--sm btn--primary">Simuler</button>
+            </div>
+          </div>
+          <div id="lab-roulette" class="capsule-roulette hidden" aria-hidden="true">
+            <div class="capsule-roulette__marker capsule-roulette__marker--top"></div>
+            <div class="capsule-roulette__viewport">
+              <div id="lab-roulette-track" class="capsule-roulette__track"></div>
+            </div>
+            <div class="capsule-roulette__marker capsule-roulette__marker--bottom"></div>
+          </div>
+          <div id="lab-roulette-result" class="reveal-card hidden"></div>
+        </section>
+
+        <section class="lab-section">
+          <h3>4. Galerie des 40 sprites (16×16 · éch. 3×)</h3>
+          <div class="collection-filters">
+            <button type="button" class="seg-btn seg-btn--active" data-lab-cat="all">Tout (40)</button>
+            <button type="button" class="seg-btn" data-lab-cat="shelf">Étagère</button>
+            <button type="button" class="seg-btn" data-lab-cat="badge">Badges</button>
+            <button type="button" class="seg-btn" data-lab-cat="effect">Effets</button>
+            <button type="button" class="seg-btn" data-lab-cat="frame">Cadres</button>
+          </div>
+          <div id="lab-sprites-grid" class="lab-sprites-grid"></div>
+        </section>
+
+        <section class="lab-section">
+          <h3>5. États &amp; outils rapides</h3>
+          <div class="cos-chips-row">
+            <button id="btn-lab-update-banner" type="button" class="hw-btn hw-btn--sm">Simuler bannière MAJ</button>
+            <button id="btn-lab-reset-error-cd" type="button" class="hw-btn hw-btn--sm">Reset cooldown Vérif. erreurs</button>
+          </div>
         </section>
       </div>
     </div>

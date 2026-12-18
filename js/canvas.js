@@ -357,20 +357,34 @@
     targetCtx.strokeRect(x, y, size, size);
   }
 
-  function drawNotchedPixelBubble(targetCtx, bx, by, radius, alpha, color) {
+  function getEffectDuration(effectId) {
+    if (!effectId || effectId === 'effect_classic') return 280;
+    if (effectId === 'effect_pixel_burst') return 580;
+    if (effectId === 'effect_chroma_nova') return 620;
+    return 520;
+  }
+
+  function drawNotchedPixelBubble(targetCtx, bx, by, radius, alpha, color, showPinkGlint = false) {
     const r = Math.max(2, Math.round(radius));
     const px = Math.round(bx);
     const py = Math.round(by);
-    targetCtx.fillStyle = color;
     targetCtx.globalAlpha = alpha;
-    // Bords haut/bas/gauche/droite sans les coins (style anneau pixel art)
+    // Contour fin pixel art sans coins pour former un vrai anneau creux
+    targetCtx.fillStyle = color;
     targetCtx.fillRect(px - r + 1, py - r, Math.max(1, r * 2 - 2), 1);
     targetCtx.fillRect(px - r + 1, py + r - 1, Math.max(1, r * 2 - 2), 1);
     targetCtx.fillRect(px - r, py - r + 1, 1, Math.max(1, r * 2 - 2));
     targetCtx.fillRect(px + r - 1, py - r + 1, 1, Math.max(1, r * 2 - 2));
-    // Reflet blanc en haut à gauche
+    // Reflet spéculaire blanc haut-gauche
     targetCtx.fillStyle = '#ffffff';
     targetCtx.fillRect(px - r + 1, py - r + 1, 1, 1);
+    if (r >= 4) {
+      targetCtx.fillRect(px - r + 2, py - r + 1, 1, 1);
+    }
+    if (showPinkGlint && r >= 3) {
+      targetCtx.fillStyle = '#ff99cc';
+      targetCtx.fillRect(px + r - 2, py + r - 2, 1, 1);
+    }
   }
 
   function drawPixelSparkleCross(targetCtx, sx, sy, arm, color, alpha) {
@@ -383,50 +397,107 @@
     targetCtx.fillRect(px, py - a, 1, a * 2 + 1);
   }
 
+  function drawPixelDiamondOutline(targetCtx, cx, cy, radius, color, alpha) {
+    const r = Math.max(2, Math.round(radius));
+    const px = Math.round(cx);
+    const py = Math.round(cy);
+    targetCtx.globalAlpha = alpha;
+    targetCtx.fillStyle = color;
+    for (let dy = -r; dy <= r; dy++) {
+      const dx = r - Math.abs(dy);
+      targetCtx.fillRect(px - dx, py + dy, 2, 2);
+      if (dx > 0) {
+        targetCtx.fillRect(px + dx - 1, py + dy, 2, 2);
+      }
+    }
+  }
+
+  function drawPixelBlockOutlined(targetCtx, cx, cy, size, fill, alpha) {
+    const sz = Math.max(2, Math.round(size));
+    const x = Math.round(cx - sz / 2);
+    const y = Math.round(cy - sz / 2);
+    targetCtx.globalAlpha = alpha;
+    targetCtx.fillStyle = '#0a090d';
+    targetCtx.fillRect(x - 1, y - 1, sz + 2, sz + 2);
+    targetCtx.fillStyle = fill;
+    targetCtx.fillRect(x, y, sz, sz);
+  }
+
   function drawCosmeticEffect(targetCtx, cx, cy, scale, color, effectId, t, seed = 1) {
     const eff = effectId || 'effect_classic';
-    const u = Math.min(8, Math.max(2, Math.round(scale * 0.22)));
+    const u = Math.min(7, Math.max(2, Math.round(scale * 0.2)));
     const alpha = Math.max(0, 1 - t);
 
     targetCtx.save();
 
     if (eff === 'effect_classic') {
-      const ringSize = Math.max(3, Math.round(scale * (1 + 0.85 * (1 - Math.pow(1 - t, 2)))));
-      targetCtx.strokeStyle = `rgba(255, 190, 46, ${(alpha * 0.85).toFixed(2)})`;
+      const easeOut = 1 - Math.pow(1 - t, 2);
+      const ringSize = Math.max(4, Math.round(scale * (1 + 0.9 * easeOut)));
+      const left = Math.round(cx - ringSize / 2);
+      const top = Math.round(cy - ringSize / 2);
+      targetCtx.strokeStyle = `rgba(255, 190, 46, ${(alpha * 0.88).toFixed(2)})`;
       targetCtx.lineWidth = 2;
-      targetCtx.strokeRect(
-        Math.round(cx - ringSize / 2),
-        Math.round(cy - ringSize / 2),
-        ringSize,
-        ringSize
-      );
+      targetCtx.strokeRect(left, top, ringSize, ringSize);
+
+      // Coins lumineux nets en 1er quart d'animation
+      if (t < 0.7) {
+        const tick = Math.max(2, Math.round(scale * 0.22));
+        targetCtx.globalAlpha = (1 - t / 0.7) * 0.95;
+        targetCtx.fillStyle = '#fff3b8';
+        targetCtx.fillRect(left - 1, top - 1, tick, 2);
+        targetCtx.fillRect(left - 1, top - 1, 2, tick);
+        targetCtx.fillRect(left + ringSize - tick + 1, top + ringSize - 1, tick, 2);
+        targetCtx.fillRect(left + ringSize - 1, top + ringSize - tick + 1, 2, tick);
+      }
       targetCtx.restore();
       return;
     }
 
     if (eff === 'effect_sparks') {
-      // Flash chaud initial sur l'impact
+      // 1) Éclair d'arc électrique blanc-bleuté à l'impact
       if (t < 0.16) {
-        const fArm = Math.round(scale * (0.75 + t * 2));
-        targetCtx.fillStyle = '#ffffff';
-        targetCtx.fillRect(Math.round(cx - fArm), Math.round(cy - 1), fArm * 2, 2);
-        targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - fArm), 2, fArm * 2);
+        const p = 1 - t / 0.16;
+        const fArm = Math.round(scale * (0.65 + (1 - p) * 0.8));
+        drawPixelSparkleCross(targetCtx, cx, cy, fArm, '#e0fbff', p * 0.95);
+        drawPixelSparkleCross(targetCtx, cx, cy, Math.max(2, Math.round(fArm * 0.6)), '#ffffff', p);
       }
-      // 10 escarbilles avec gravité réelle et refroidissement blanc -> jaune -> corail -> braise
-      for (let i = 0; i < 10; i++) {
-        const ang = (i / 10) * Math.PI * 2 + (seededRand(seed, i) - 0.5) * 0.45;
-        const speed = scale * (1.2 + seededRand(seed, 20 + i) * 1.9);
-        const life = Math.min(1, t / (0.65 + seededRand(seed, 40 + i) * 0.35));
+      // 2) Légère fumerolle grise montante
+      if (t > 0.12 && t < 0.85) {
+        const st = (t - 0.12) / 0.73;
+        targetCtx.globalAlpha = (1 - st) * 0.45;
+        targetCtx.fillStyle = '#9b95a8';
+        targetCtx.fillRect(Math.round(cx + scale * 0.2 + st * scale * 0.35), Math.round(cy - scale * (0.45 + st * 1.15)), u, u);
+        targetCtx.fillRect(Math.round(cx - scale * 0.18 - st * scale * 0.2), Math.round(cy - scale * (0.35 + st * 0.9)), Math.max(1, u - 1), Math.max(1, u - 1));
+      }
+      // 3) 14 escarbilles chaudes avec traînée 2 segments, ombre de contraste et refroidissement
+      for (let i = 0; i < 14; i++) {
+        const ang = (i / 14) * Math.PI * 2 + (seededRand(seed, i) - 0.5) * 0.42;
+        const speed = scale * (1.25 + seededRand(seed, 20 + i) * 2.15);
+        const life = Math.min(1, t / (0.6 + seededRand(seed, 40 + i) * 0.38));
         if (life >= 1) continue;
-        const gx = Math.round(cx + Math.cos(ang) * speed * life);
-        const gy = Math.round(cy + Math.sin(ang) * speed * life + scale * 2.1 * life * life);
-        const prevX = Math.round(cx + Math.cos(ang) * speed * Math.max(0, life - 0.08));
-        const prevY = Math.round(cy + Math.sin(ang) * speed * Math.max(0, life - 0.08) + scale * 2.1 * Math.max(0, life - 0.08) * Math.max(0, life - 0.08));
 
-        const cool = life < 0.2 ? '#ffffff' : life < 0.48 ? '#ffd635' : life < 0.78 ? '#ff5a36' : '#8f2514';
-        targetCtx.globalAlpha = Math.max(0, 1 - life * 0.85);
-        targetCtx.fillStyle = cool;
-        targetCtx.fillRect(prevX, prevY, u, u);
+        const gx = Math.round(cx + Math.cos(ang) * speed * life);
+        const gy = Math.round(cy + Math.sin(ang) * speed * life + scale * 2.35 * life * life);
+        const t1 = Math.max(0, life - 0.06);
+        const p1x = Math.round(cx + Math.cos(ang) * speed * t1);
+        const p1y = Math.round(cy + Math.sin(ang) * speed * t1 + scale * 2.35 * t1 * t1);
+        const t2 = Math.max(0, life - 0.12);
+        const p2x = Math.round(cx + Math.cos(ang) * speed * t2);
+        const p2y = Math.round(cy + Math.sin(ang) * speed * t2 + scale * 2.35 * t2 * t2);
+
+        const headCol = life < 0.2 ? '#ffffff' : life < 0.46 ? '#fff3a1' : life < 0.74 ? '#ffbe2e' : '#ff5a36';
+        const tailCol = life < 0.35 ? '#ffd635' : life < 0.7 ? '#ff5a36' : '#8f2514';
+
+        targetCtx.globalAlpha = Math.max(0, (1 - life * 0.8) * 0.55);
+        targetCtx.fillStyle = tailCol;
+        targetCtx.fillRect(p2x, p2y, Math.max(1, u - 1), Math.max(1, u - 1));
+        targetCtx.globalAlpha = Math.max(0, (1 - life * 0.8) * 0.8);
+        targetCtx.fillRect(p1x, p1y, u, u);
+
+        targetCtx.globalAlpha = Math.max(0, 1 - life * 0.75);
+        targetCtx.fillStyle = '#0a090d';
+        targetCtx.fillRect(gx + 1, gy + 1, u, u);
+        targetCtx.fillStyle = headCol;
         targetCtx.fillRect(gx, gy, u, u);
       }
       targetCtx.restore();
@@ -434,31 +505,49 @@
     }
 
     if (eff === 'effect_bubbles') {
-      for (let i = 0; i < 6; i++) {
-        const delay = i * 0.06;
-        const localT = (t - delay) / (0.86 - delay * 0.4);
-        if (localT <= 0 || localT >= 1.15) continue;
+      // Onde d'impact aquatique discrète au départ
+      if (t < 0.34) {
+        const wt = t / 0.34;
+        const wr = Math.round(scale * (0.65 + wt * 0.9));
+        targetCtx.strokeStyle = `rgba(81, 233, 244, ${((1 - wt) * 0.65).toFixed(2)})`;
+        targetCtx.lineWidth = 1.5;
+        targetCtx.strokeRect(Math.round(cx - wr), Math.round(cy - wr * 0.45), wr * 2, Math.max(3, Math.round(wr * 0.9)));
+      }
+      // 7 bulles creuses pixel art qui montent, oscillent, grossissent légèrement et claquent
+      for (let i = 0; i < 7; i++) {
+        const delay = i * 0.055;
+        const localT = (t - delay) / (0.85 - delay * 0.35);
+        if (localT <= 0 || localT >= 1.2) continue;
 
-        const baseOff = (seededRand(seed, i) - 0.5) * scale * 1.7;
-        const wobble = Math.sin(localT * Math.PI * 2 + i) * Math.max(1, scale * 0.16);
-        const rise = scale * (0.45 + Math.min(1, localT) * (1.8 + seededRand(seed, 10 + i) * 1.2));
+        const baseOff = (seededRand(seed, i) - 0.5) * scale * 1.9;
+        const wobble = Math.sin(localT * Math.PI * 2.4 + i * 1.3) * Math.max(1.5, scale * 0.22);
+        const rise = scale * (0.35 + Math.min(1, localT) * (1.95 + seededRand(seed, 10 + i) * 1.35));
         const bx = cx + baseOff + wobble;
         const by = cy - rise;
-        const radius = Math.max(2, Math.round(scale * (0.18 + (i % 3) * 0.07)));
+        const radius = Math.max(2, Math.round(scale * (0.18 + (i % 3) * 0.08 + Math.min(1, localT) * 0.06)));
 
-        if (localT < 0.88) {
-          drawNotchedPixelBubble(targetCtx, bx, by, radius, 0.92, i % 2 === 0 ? '#51e9f4' : '#8beeff');
+        if (localT < 0.86) {
+          drawNotchedPixelBubble(
+            targetCtx,
+            bx,
+            by,
+            radius,
+            0.94,
+            i % 2 === 0 ? '#51e9f4' : '#8beeff',
+            i % 2 === 0
+          );
         } else {
-          // Éclatement net en 4 gouttelettes cardinales
-          const popD = radius + (localT - 0.88) * scale * 1.5;
-          const pAlpha = Math.max(0, 1 - (localT - 0.88) / 0.27);
+          // Éclatement croix + gouttelettes
+          const popP = (localT - 0.86) / 0.34;
+          const pAlpha = Math.max(0, 1 - popP);
+          const popD = radius + popP * scale * 0.95;
           targetCtx.globalAlpha = pAlpha;
-          targetCtx.fillStyle = '#d4fbff';
-          const pSize = Math.max(1, Math.round(u * 0.7));
-          targetCtx.fillRect(Math.round(bx - popD), Math.round(by), pSize, pSize);
-          targetCtx.fillRect(Math.round(bx + popD), Math.round(by), pSize, pSize);
-          targetCtx.fillRect(Math.round(bx), Math.round(by - popD), pSize, pSize);
-          targetCtx.fillRect(Math.round(bx), Math.round(by + popD), pSize, pSize);
+          targetCtx.fillStyle = i % 3 === 0 ? '#ff99cc' : '#d4fbff';
+          const pSize = Math.max(1, Math.round(u * 0.75));
+          targetCtx.fillRect(Math.round(bx - popD), Math.round(by - 1), pSize, pSize);
+          targetCtx.fillRect(Math.round(bx + popD), Math.round(by - 1), pSize, pSize);
+          targetCtx.fillRect(Math.round(bx - 1), Math.round(by - popD), pSize, pSize);
+          targetCtx.fillRect(Math.round(bx - 1), Math.round(by + popD), pSize, pSize);
         }
       }
       targetCtx.restore();
@@ -466,30 +555,37 @@
     }
 
     if (eff === 'effect_neon_wave') {
-      const stepT = Math.floor(t * 10) / 10;
-      const rCyan = Math.round(scale * (0.95 + t * 1.85));
-      const cAlpha = Math.max(0, 1 - stepT);
-      targetCtx.strokeStyle = `rgba(81, 233, 244, ${cAlpha.toFixed(2)})`;
-      targetCtx.lineWidth = 2;
-      targetCtx.strokeRect(Math.round(cx - rCyan / 2), Math.round(cy - rCyan / 2), rCyan, rCyan);
+      // Cœur flash cyan
+      if (t < 0.14) {
+        const fAlpha = 1 - t / 0.14;
+        const fSz = Math.round(scale * 1.25);
+        targetCtx.fillStyle = `rgba(180, 252, 255, ${(fAlpha * 0.75).toFixed(2)})`;
+        targetCtx.fillRect(Math.round(cx - fSz / 2), Math.round(cy - fSz / 2), fSz, fSz);
+      }
 
-      if (t > 0.14) {
-        const rMag = Math.round(scale * (0.85 + (t - 0.14) * 1.75));
-        const mAlpha = Math.max(0, 1 - (t - 0.14) / 0.86);
-        targetCtx.strokeStyle = `rgba(217, 70, 239, ${mAlpha.toFixed(2)})`;
+      // Onde losange cyan en expansion
+      const diaRadius = Math.round(scale * (0.6 + t * 1.45));
+      drawPixelDiamondOutline(targetCtx, cx, cy, diaRadius, '#51e9f4', Math.max(0, 1 - t * 0.9));
+
+      // Onde carrée magenta décalée
+      if (t > 0.12) {
+        const mt = (t - 0.12) / 0.88;
+        const rMag = Math.round(scale * (0.8 + mt * 1.95));
+        targetCtx.strokeStyle = `rgba(224, 64, 251, ${Math.max(0, 1 - mt).toFixed(2)})`;
+        targetCtx.lineWidth = 2;
         targetCtx.strokeRect(Math.round(cx - rMag / 2), Math.round(cy - rMag / 2), rMag, rMag);
       }
 
-      // 4 équerres de visée aux coins qui s'écartent
-      const cDist = Math.round(scale * (0.65 + t * 1.15));
-      const arm = Math.max(3, Math.round(scale * 0.32));
+      // 4 équerres de visée aux coins + mini traits horizontaux rétro
+      const cDist = Math.round(scale * (0.62 + t * 1.25));
+      const arm = Math.max(3, Math.round(scale * 0.34));
       const thick = Math.max(2, Math.round(u * 0.75));
       targetCtx.globalAlpha = alpha;
-      targetCtx.fillStyle = '#ffffff';
       const signs = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
       for (const [sx, sy] of signs) {
         const ex = Math.round(cx + sx * cDist);
         const ey = Math.round(cy + sy * cDist);
+        targetCtx.fillStyle = '#ffffff';
         targetCtx.fillRect(sx < 0 ? ex : ex - arm, sy < 0 ? ey : ey - thick, arm, thick);
         targetCtx.fillRect(sx < 0 ? ex : ex - thick, sy < 0 ? ey : ey - arm, thick, arm);
       }
@@ -498,18 +594,24 @@
     }
 
     if (eff === 'effect_confetti') {
-      const palette = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#e066ff', '#f3eee4'];
-      for (let i = 0; i < 12; i++) {
-        const vx = (seededRand(seed, i) - 0.5) * scale * 3.1;
-        const vy = -scale * (1.2 + seededRand(seed, 30 + i) * 1.9);
-        const drag = 1 - t * 0.35;
-        const px = Math.round(cx + vx * t * drag);
-        const py = Math.round(cy + vy * t + scale * 2.8 * t * t);
-        const flip = Math.floor(t * 9 + i) % 2 === 0;
-        const cw = flip ? Math.max(2, Math.round(u * 1.35)) : Math.max(2, Math.round(u * 0.8));
-        const ch = flip ? Math.max(2, Math.round(u * 0.8)) : Math.max(2, Math.round(u * 1.35));
+      if (t < 0.14) {
+        drawPixelSparkleCross(targetCtx, cx, cy, Math.round(scale * 0.8), '#fff8b8', 1 - t / 0.14);
+      }
+      const palette = ['#ff5a36', '#ffd635', '#3ee082', '#51e9f4', '#e066ff', '#ffffff'];
+      for (let i = 0; i < 16; i++) {
+        const spread = (seededRand(seed, i) - 0.5) * scale * 3.5;
+        const launchUp = -scale * (1.35 + seededRand(seed, 30 + i) * 2.05);
+        const drag = 1 - t * 0.32;
+        const flutter = Math.sin(t * 14 + i * 1.7) * Math.max(1, scale * 0.12);
+        const px = Math.round(cx + spread * t * drag + flutter);
+        const py = Math.round(cy + launchUp * t + scale * 3.05 * t * t);
+        const phase = Math.floor(t * 10 + i * 1.3) % 3;
+        const cw = phase === 0 ? Math.max(2, Math.round(u * 1.5)) : phase === 1 ? Math.max(2, Math.round(u * 0.8)) : u;
+        const ch = phase === 0 ? Math.max(2, Math.round(u * 0.8)) : phase === 1 ? Math.max(2, Math.round(u * 1.5)) : u;
 
         targetCtx.globalAlpha = Math.min(1, alpha * 1.25);
+        targetCtx.fillStyle = '#0a090d';
+        targetCtx.fillRect(px - Math.floor(cw / 2) + 1, py - Math.floor(ch / 2) + 1, cw, ch);
         targetCtx.fillStyle = palette[i % palette.length];
         targetCtx.fillRect(px - Math.floor(cw / 2), py - Math.floor(ch / 2), cw, ch);
       }
@@ -518,35 +620,57 @@
     }
 
     if (eff === 'effect_gold_star') {
-      // Étoile RPG 16-bit : pic rapide vers 0.32 puis rétraction nette
-      const flare = t < 0.32 ? (t / 0.32) : Math.max(0, 1 - (t - 0.32) / 0.68);
-      const longArm = Math.round(scale * (0.45 + flare * 1.45));
-      const thick = Math.max(2, Math.round(u * 0.85));
+      // Halo losange ambré discret
+      const hEase = 1 - Math.pow(1 - t, 2);
+      drawPixelDiamondOutline(targetCtx, cx, cy, scale * (0.75 + hEase * 1.15), '#ffbe2e', alpha * 0.65);
 
-      targetCtx.globalAlpha = Math.min(1, flare * 1.2);
-      targetCtx.fillStyle = '#ffd635';
-      targetCtx.fillRect(Math.round(cx - longArm), Math.round(cy - thick / 2), longArm * 2, thick);
-      targetCtx.fillRect(Math.round(cx - thick / 2), Math.round(cy - longArm), thick, longArm * 2);
+      // Étoile RPG 16-bit effilée : pic rapide vers 0.26 puis rétraction nette
+      const flare = t < 0.26 ? (t / 0.26) : Math.max(0, 1 - (t - 0.26) / 0.74);
+      const longArm = Math.round(scale * (0.4 + flare * 1.75));
+      const baseThick = Math.max(2, Math.round(u * (0.65 + flare * 0.65)));
 
-      // Cœur blanc incandescent
-      const coreArm = Math.max(2, Math.round(longArm * 0.45));
-      targetCtx.fillStyle = '#fff8b8';
-      targetCtx.fillRect(Math.round(cx - coreArm), Math.round(cy - 1), coreArm * 2, 2);
-      targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - coreArm), 2, coreArm * 2);
+      if (longArm >= 2) {
+        targetCtx.globalAlpha = Math.min(1, flare * 1.25);
+        // Base dorée large près du cœur + pointes effilées 1px blanc-doré
+        targetCtx.fillStyle = '#ffa800';
+        const midArm = Math.max(2, Math.round(longArm * 0.62));
+        targetCtx.fillRect(Math.round(cx - midArm), Math.round(cy - baseThick / 2), midArm * 2, baseThick);
+        targetCtx.fillRect(Math.round(cx - baseThick / 2), Math.round(cy - midArm), baseThick, midArm * 2);
 
-      // 4 petites croix satellites décalées
-      const satCoords = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-      satCoords.forEach(([sx, sy], idx) => {
-        const lt = (t - idx * 0.08) / 0.65;
+        targetCtx.fillStyle = '#ffd635';
+        targetCtx.fillRect(Math.round(cx - longArm), Math.round(cy - 1), longArm * 2, 2);
+        targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - longArm), 2, longArm * 2);
+
+        // Pointes diagonales plus courtes
+        const diagArm = Math.max(2, Math.round(longArm * 0.48));
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          for (let k = 2; k <= diagArm; k += 2) {
+            targetCtx.fillRect(Math.round(cx + sx * k - 1), Math.round(cy + sy * k - 1), 2, 2);
+          }
+        }
+
+        // Cœur blanc brillant
+        const cArm = Math.max(2, Math.round(longArm * 0.36));
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.fillRect(Math.round(cx - cArm), Math.round(cy - 1), cArm * 2, 2);
+        targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - cArm), 2, cArm * 2);
+      }
+
+      // 6 petites croix scintillantes décalées
+      const satOffsets = [
+        [-0.9, -0.75], [0.95, -0.8], [-1.0, 0.7],
+        [0.85, 0.9], [0.05, -1.25], [-0.15, 1.25]
+      ];
+      satOffsets.forEach(([ox, oy], idx) => {
+        const lt = (t - idx * 0.07) / 0.58;
         if (lt <= 0 || lt >= 1) return;
-        const sFlare = lt < 0.4 ? lt / 0.4 : 1 - (lt - 0.4) / 0.6;
-        const d = scale * (0.72 + idx * 0.08);
+        const sFlare = lt < 0.35 ? lt / 0.35 : 1 - (lt - 0.35) / 0.65;
         drawPixelSparkleCross(
           targetCtx,
-          cx + sx * d,
-          cy + sy * d,
-          Math.max(1, Math.round(u * 0.7 * sFlare)),
-          '#fff8b8',
+          cx + ox * scale,
+          cy + oy * scale,
+          Math.max(1, Math.round(u * 0.85 * sFlare)),
+          idx % 2 === 0 ? '#ffffff' : '#fff3a1',
           sFlare
         );
       });
@@ -555,23 +679,74 @@
     }
 
     if (eff === 'effect_pixel_burst') {
-      if (t < 0.14) {
-        const fSize = Math.round(scale * 1.35);
-        targetCtx.fillStyle = 'rgba(255, 248, 184, 0.75)';
-        targetCtx.fillRect(Math.round(cx - fSize / 2), Math.round(cy - fSize / 2), fSize, fSize);
+      // Stade 1 : flash blanc d'impact + onde de choc dorée rapide
+      if (t < 0.24) {
+        const sp = 1 - t / 0.24;
+        drawPixelDiamondOutline(targetCtx, cx, cy, scale * (0.75 + (1 - sp) * 1.45), '#ffbe2e', sp * 0.9);
+        if (t < 0.16) {
+          const fp = 1 - t / 0.16;
+          drawPixelSparkleCross(targetCtx, cx, cy, Math.round(scale * (0.9 + (1 - fp) * 0.85)), '#ffffff', fp);
+        }
       }
+
+      // Stade 2 : boule de feu arcade en lobes pixelisés + 2 détonations secondaires
+      const lobes = [
+        { ox: 0, oy: 0, delay: 0.0, dur: 0.78, maxR: 1.05, drift: 0.0 },
+        { ox: -0.58, oy: -0.45, delay: 0.04, dur: 0.78, maxR: 0.8, drift: 0.35 },
+        { ox: 0.62, oy: -0.38, delay: 0.06, dur: 0.76, maxR: 0.76, drift: 0.35 },
+        { ox: -0.52, oy: 0.48, delay: 0.08, dur: 0.76, maxR: 0.72, drift: 0.28 },
+        { ox: 0.54, oy: 0.46, delay: 0.1, dur: 0.76, maxR: 0.74, drift: 0.28 },
+        { ox: -0.08, oy: -0.78, delay: 0.16, dur: 0.72, maxR: 0.68, drift: 0.5 },
+        { ox: 0.74, oy: 0.08, delay: 0.26, dur: 0.68, maxR: 0.64, drift: 0.42 },
+        { ox: -0.76, oy: 0.04, delay: 0.2, dur: 0.7, maxR: 0.62, drift: 0.42 }
+      ];
+
+      for (let i = 0; i < lobes.length; i++) {
+        const lobe = lobes[i];
+        const lt = (t - lobe.delay) / lobe.dur;
+        if (lt <= 0 || lt >= 1) continue;
+
+        const expand = lt < 0.32 ? (lt / 0.32) : 1;
+        const shrink = lt > 0.55 ? 1 - (lt - 0.55) / 0.45 : 1;
+        const size = Math.max(2, Math.round(scale * lobe.maxR * (0.45 + 0.55 * Math.sin(expand * Math.PI * 0.5)) * shrink));
+
+        // Rampe arcade blanc -> jaune vif -> corail -> rouge sombre -> fumée rétro
+        const fireCol =
+          lt < 0.2
+            ? '#ffffff'
+            : lt < 0.42
+              ? '#ffd635'
+              : lt < 0.66
+                ? '#ff5a36'
+                : lt < 0.84
+                  ? '#9e1c2b'
+                  : '#474159';
+
+        const lx = cx + lobe.ox * scale * (0.65 + lt * 0.55);
+        const ly = cy + lobe.oy * scale * (0.65 + lt * 0.55) - lobe.drift * scale * lt;
+        drawPixelBlockOutlined(targetCtx, lx, ly, size, fireCol, lt > 0.86 ? (1 - lt) / 0.14 : 0.96);
+
+        // Reflet blanc incandescent au centre pendant le début du lobe
+        if (lt >= 0.14 && lt < 0.46 && size >= 6) {
+          const inner = Math.max(2, Math.round(size * 0.42));
+          targetCtx.fillStyle = '#fff8b8';
+          targetCtx.fillRect(Math.round(lx - inner / 2), Math.round(ly - inner / 2), inner, inner);
+        }
+      }
+
+      // Stade 3 : 10 débris du pixel posé + braises incandescentes
       for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 + seededRand(seed, i) * 0.35;
-        const spd = scale * (0.95 + seededRand(seed, 50 + i) * 1.45);
-        const drag = 1 - t * 0.32;
+        const a = (i / 10) * Math.PI * 2 + seededRand(seed, i) * 0.38;
+        const spd = scale * (1.35 + seededRand(seed, 50 + i) * 1.9);
+        const drag = 1 - Math.pow(t, 1.35) * 0.34;
         const px = Math.round(cx + Math.cos(a) * spd * t * drag);
-        const py = Math.round(cy + Math.sin(a) * spd * t * drag + scale * 0.85 * t * t);
+        const py = Math.round(cy + Math.sin(a) * spd * t * drag + scale * 1.35 * t * t);
         const sz = i % 3 === 0 ? Math.max(2, Math.round(u * 1.25)) : u;
 
-        targetCtx.globalAlpha = Math.max(0, 1 - t * 0.9);
+        targetCtx.globalAlpha = Math.max(0, 1 - Math.pow(t, 1.6));
         targetCtx.fillStyle = '#0a090d';
         targetCtx.fillRect(px - Math.floor(sz / 2) + 1, py - Math.floor(sz / 2) + 1, sz, sz);
-        targetCtx.fillStyle = i % 4 === 0 ? '#ffbe2e' : (color || '#ff5a36');
+        targetCtx.fillStyle = i % 4 === 0 ? '#ffd635' : i % 4 === 1 ? '#ff5a36' : (color || '#ff5a36');
         targetCtx.fillRect(px - Math.floor(sz / 2), py - Math.floor(sz / 2), sz, sz);
       }
       targetCtx.restore();
@@ -579,82 +754,119 @@
     }
 
     if (eff === 'effect_glitch') {
-      const step = Math.floor(t * 9);
-      const active = step < 7;
-      if (!active) {
+      const step = Math.floor(t * 10);
+      if (step >= 9) {
         targetCtx.restore();
         return;
       }
 
-      const sliceH = Math.max(2, Math.round(scale / 3));
-      const bw = Math.max(4, Math.round(scale * 1.05));
-      for (let row = 0; row < 3; row++) {
-        const dir = ((step + row) % 2 === 0 ? 1 : -1) * (1 + (step % 2));
-        const shift = Math.round(dir * Math.max(2, scale * 0.32));
+      const sliceH = Math.max(2, Math.round(scale / 4));
+      const bw = Math.max(4, Math.round(scale * 1.1));
+      for (let row = 0; row < 4; row++) {
+        const jitterRand = seededRand(seed, step * 13 + row);
+        const dir = jitterRand > 0.5 ? 1 : -1;
+        const shift = Math.round(dir * Math.max(2, scale * (0.22 + jitterRand * 0.45)));
         const ry = Math.round(cy - scale / 2 + row * sliceH);
-        targetCtx.globalAlpha = 0.82 * alpha;
+
+        targetCtx.globalAlpha = 0.88 * alpha;
         targetCtx.fillStyle = '#00f0ff';
         targetCtx.fillRect(Math.round(cx - bw / 2 - shift), ry, bw, sliceH);
         targetCtx.fillStyle = '#ff2e54';
         targetCtx.fillRect(Math.round(cx - bw / 2 + shift), ry, bw, sliceH);
+
+        if (row === step % 4) {
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.fillRect(Math.round(cx - bw * 0.8 + dir * scale * 0.4), ry, Math.round(bw * 1.2), 1);
+        }
       }
-      // 3 artefacts pixel isolés qui clignotent autour
-      for (let k = 0; k < 3; k++) {
-        const ax = Math.round(cx + (seededRand(seed, step * 7 + k) - 0.5) * scale * 2.4);
+      // 5 blocs de corruption qui clignotent
+      for (let k = 0; k < 5; k++) {
+        const ax = Math.round(cx + (seededRand(seed, step * 7 + k) - 0.5) * scale * 2.6);
         const ay = Math.round(cy + (seededRand(seed, step * 11 + k) - 0.5) * scale * 2.2);
-        targetCtx.globalAlpha = 0.9 * alpha;
-        targetCtx.fillStyle = k === 0 ? '#ffffff' : k === 1 ? '#00f0ff' : '#ff2e54';
-        targetCtx.fillRect(ax, ay, Math.max(2, Math.round(u * 1.4)), Math.max(1, Math.round(u * 0.65)));
+        targetCtx.globalAlpha = 0.92 * alpha;
+        targetCtx.fillStyle = k === 0 ? '#ffffff' : k % 2 === 0 ? '#00f0ff' : '#ff2e54';
+        targetCtx.fillRect(ax, ay, Math.max(2, Math.round(u * 1.5)), Math.max(1, Math.round(u * 0.6)));
       }
       targetCtx.restore();
       return;
     }
 
     if (eff === 'effect_chroma_nova') {
-      const spectrum = ['#ff5a36', '#ffbe2e', '#3ee082', '#51e9f4', '#a855f7', '#ff5a36', '#ffbe2e', '#51e9f4'];
-      // Éclat losange central initial
-      if (t < 0.22) {
-        const dSize = Math.round(scale * (0.8 + t * 2.2));
-        targetCtx.globalAlpha = 1 - t / 0.22;
-        targetCtx.fillStyle = '#ffffff';
-        targetCtx.fillRect(Math.round(cx - dSize), Math.round(cy - 1), dSize * 2, 2);
-        targetCtx.fillRect(Math.round(cx - 1), Math.round(cy - dSize), 2, dSize * 2);
+      const spectrum = ['#ff5a36', '#ffbe2e', '#ffd635', '#3ee082', '#51e9f4', '#c87cff'];
+
+      // Stade 1 : éclat prismatique + anneau losange blanc/cyan
+      if (t < 0.28) {
+        const p1 = 1 - t / 0.28;
+        drawPixelDiamondOutline(targetCtx, cx, cy, scale * (0.65 + (1 - p1) * 1.35), '#ffffff', p1 * 0.9);
+        drawPixelSparkleCross(targetCtx, cx, cy, Math.round(scale * (0.8 + (1 - p1) * 1.1)), '#51e9f4', p1);
       }
-      // 8 rayons spectraux ordonnés + traînée arrière
-      const rNow = scale * (0.45 + t * 1.9);
-      const rTrail = scale * (0.45 + Math.max(0, t - 0.14) * 1.9);
-      const rot = t * (Math.PI * 0.65);
-      for (let i = 0; i < 8; i++) {
-        const a = rot + (i * Math.PI) / 4;
-        const col = spectrum[i];
-        targetCtx.globalAlpha = alpha * 0.45;
+
+      // Stade 2 : 12 éclats spectraux ordonnés avec double traînée en spirale légère
+      const rNow = scale * (0.45 + Math.pow(t, 0.82) * 2.15);
+      const rTrail1 = scale * (0.45 + Math.pow(Math.max(0, t - 0.08), 0.82) * 2.15);
+      const rTrail2 = scale * (0.45 + Math.pow(Math.max(0, t - 0.16), 0.82) * 2.15);
+      const rot = t * (Math.PI * 0.72);
+
+      for (let i = 0; i < 12; i++) {
+        const a = rot + (i * Math.PI) / 6;
+        const col = spectrum[i % spectrum.length];
+        const headSz = i % 2 === 0 ? Math.max(2, Math.round(u * 1.15)) : u;
+
+        targetCtx.globalAlpha = alpha * 0.3;
         targetCtx.fillStyle = col;
         targetCtx.fillRect(
-          Math.round(cx + Math.cos(a) * rTrail - u / 2),
-          Math.round(cy + Math.sin(a) * rTrail - u / 2),
+          Math.round(cx + Math.cos(a - 0.08) * rTrail2 - u / 2),
+          Math.round(cy + Math.sin(a - 0.08) * rTrail2 - u / 2),
+          Math.max(1, u - 1),
+          Math.max(1, u - 1)
+        );
+
+        targetCtx.globalAlpha = alpha * 0.6;
+        targetCtx.fillRect(
+          Math.round(cx + Math.cos(a - 0.04) * rTrail1 - u / 2),
+          Math.round(cy + Math.sin(a - 0.04) * rTrail1 - u / 2),
           u,
           u
         );
-        targetCtx.globalAlpha = alpha;
+
+        targetCtx.globalAlpha = Math.min(1, alpha * 1.15);
+        targetCtx.fillStyle = '#0a090d';
         targetCtx.fillRect(
-          Math.round(cx + Math.cos(a) * rNow - u / 2),
-          Math.round(cy + Math.sin(a) * rNow - u / 2),
-          u,
-          u
+          Math.round(cx + Math.cos(a) * rNow - headSz / 2) + 1,
+          Math.round(cy + Math.sin(a) * rNow - headSz / 2) + 1,
+          headSz,
+          headSz
+        );
+        targetCtx.fillStyle = col;
+        targetCtx.fillRect(
+          Math.round(cx + Math.cos(a) * rNow - headSz / 2),
+          Math.round(cy + Math.sin(a) * rNow - headSz / 2),
+          headSz,
+          headSz
         );
       }
-      // Poussière scintillante en fin de vie
-      if (t > 0.35) {
-        for (let k = 0; k < 4; k++) {
-          const ka = (k * Math.PI) / 2 + Math.PI / 4;
-          const kd = scale * (0.7 + t * 1.2);
+
+      // Étoile blanche interne à rotation inversée
+      if (t < 0.72) {
+        const it = t / 0.72;
+        const iFlare = it < 0.35 ? it / 0.35 : 1 - (it - 0.35) / 0.65;
+        drawPixelSparkleCross(targetCtx, cx, cy, Math.max(2, Math.round(scale * (0.45 + iFlare * 0.75))), '#ffffff', iFlare * 0.9);
+      }
+
+      // Stade 3 : poussière d'étoiles prismatique qui scintille au bord
+      if (t > 0.38) {
+        const dt = (t - 0.38) / 0.62;
+        const dustFade = Math.max(0, 1 - dt);
+        for (let k = 0; k < 6; k++) {
+          const ka = -rot * 0.6 + (k * Math.PI) / 3;
+          const kd = scale * (0.85 + dt * 1.45);
           drawPixelSparkleCross(
             targetCtx,
             cx + Math.cos(ka) * kd,
             cy + Math.sin(ka) * kd,
-            Math.max(1, Math.round(u * 0.6 * alpha)),
-            '#ffffff',
-            alpha * 0.85
+            Math.max(1, Math.round(u * 0.7 * dustFade)),
+            k % 2 === 0 ? '#ffffff' : spectrum[k],
+            dustFade * 0.92
           );
         }
       }
@@ -1267,7 +1479,7 @@
         effectId: effectId || 'effect_classic',
         seed: ((x * 73856093) ^ (y * 19349663) ^ Math.floor(now)) >>> 0,
         startTime: now,
-        duration: kind === 'erase' ? 220 : (effectId && effectId !== 'effect_classic' ? 460 : 260)
+        duration: kind === 'erase' ? 220 : getEffectDuration(effectId)
       });
     }
     scheduleRender();
@@ -1288,9 +1500,18 @@
       effectId: effectId || 'effect_classic',
       seed: ((x * 73856093) ^ (y * 19349663) ^ Math.floor(now)) >>> 0,
       startTime: now,
-      duration: effectId && effectId !== 'effect_classic' ? 460 : 260
+      duration: getEffectDuration(effectId)
     });
     scheduleRender();
+  }
+
+  function getCenterGridCell() {
+    const gx = Math.floor((state.viewportWidth / 2 - state.offsetX) / state.scale);
+    const gy = Math.floor((state.viewportHeight / 2 - state.offsetY) / state.scale);
+    return {
+      x: Math.max(0, Math.min(state.gridWidth - 1, gx)),
+      y: Math.max(0, Math.min(state.gridHeight - 1, gy))
+    };
   }
 
   /**
@@ -1469,6 +1690,8 @@
     setPixel,
     playEffect,
     drawEffectPreview,
+    getEffectDuration,
+    getCenterGridCell,
     getPixelColor,
     zoomBy,
     panBy,

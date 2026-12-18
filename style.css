@@ -1950,7 +1950,8 @@ input:focus {
 
   .capsule-machine,
   .forge-bench,
-  .effect-editor-row {
+  .effect-editor-row,
+  .lab-effect-stage {
     grid-template-columns: 1fr;
     flex-direction: column;
     align-items: stretch;
@@ -3004,4 +3005,146 @@ input:focus {
   background: rgba(14, 13, 22, 0.85);
   border-color: #4f4b63;
   border-bottom: 4px solid #51e9f4;
+}
+
+/* --- Labo de test réservé à l'admin --- */
+.modal-card--admin {
+  max-width: 660px;
+  max-height: 92vh;
+}
+
+.admin-lab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lab-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--well);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+}
+
+.lab-section h3 {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.lab-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lab-effect-stage {
+  display: grid;
+  grid-template-columns: 144px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.lab-effect-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab-effect-box {
+  width: 140px;
+  height: 140px;
+  padding: 0;
+  background: #141219;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: var(--shadow-hard);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.lab-effect-box:hover {
+  border-color: var(--amber);
+}
+
+#lab-effect-canvas {
+  display: block;
+  width: 140px;
+  height: 140px;
+  image-rendering: pixelated;
+}
+
+.lab-bg-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  background: var(--chassis);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+
+.lab-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.lab-swatch {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.lab-swatch--active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--amber);
+}
+
+.lab-hover-preview {
+  position: relative;
+  top: auto;
+  left: auto;
+  align-self: flex-start;
+  pointer-events: auto;
+}
+
+.lab-spin-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lab-select {
+  height: 28px;
+  padding: 0 8px;
+  background: var(--chassis);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 11px;
+}
+
+.lab-sprites-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 6px;
+  max-height: 270px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 4px;
 }

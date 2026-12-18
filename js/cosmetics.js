@@ -187,8 +187,10 @@
       const cx = w / 2;
       const cy = h / 2;
       const cell = 14;
-      const elapsed = (now - previewStartMs) % 1250;
-      const duration = draftEffect === 'effect_classic' ? 260 : 460;
+      const elapsed = (now - previewStartMs) % 1350;
+      const duration = (PixelWar.Canvas && PixelWar.Canvas.getEffectDuration)
+        ? PixelWar.Canvas.getEffectDuration(draftEffect)
+        : 520;
 
       // Fond damier sombre type toile
       pctx.clearRect(0, 0, w, h);
@@ -1316,6 +1318,8 @@
     closeAll,
     refresh,
     openPlayerCard,
+    buildCardElement: buildAtelierCardElement,
+    renderResultCard: renderItemResultCard,
     showOtherEffectsEnabled
   };
 })(window);

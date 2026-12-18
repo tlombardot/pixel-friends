@@ -47,6 +47,17 @@
   let workshopTickTimer = null;
   const claimedMaskSigs = new Set();
 
+  // Labo de test réservé à l'admin (zéro écriture DB)
+  let adminTab = 'manage';
+  let labEffectId = 'effect_chroma_nova';
+  let labEffectBg = 'checker';
+  let labEffectColor = '#FF4500';
+  let labFrameId = 'frame_default';
+  let labSpriteCat = 'all';
+  let labEffectRafId = null;
+  let labEffectStartMs = 0;
+  let labRouletteTimer = null;
+
   function loadErrorScanCooldown() {
     try {
       const raw = global.localStorage && global.localStorage.getItem(Config.STORAGE_KEYS.ERROR_SCAN_COOLDOWN);
@@ -217,6 +228,30 @@
     dom.resizeFeedback = document.getElementById('resize-feedback');
     dom.resizeButtons = Array.from(document.querySelectorAll('[data-resize-delta]'));
     dom.btnResetCanvas = document.getElementById('btn-reset-canvas');
+
+    // Labo de test admin
+    dom.tabAdminManage = document.getElementById('tab-admin-manage');
+    dom.tabAdminLab = document.getElementById('tab-admin-lab');
+    dom.adminManageView = document.getElementById('admin-manage-view');
+    dom.adminLabView = document.getElementById('admin-lab-view');
+    dom.btnLabPlayCanvas = document.getElementById('btn-lab-play-canvas');
+    dom.btnLabReplayEffect = document.getElementById('btn-lab-replay-effect');
+    dom.labEffectCanvas = document.getElementById('lab-effect-canvas');
+    dom.labBgButtons = Array.from(document.querySelectorAll('[data-lab-bg]'));
+    dom.labSwatches = document.getElementById('lab-swatches');
+    dom.labEffectPicker = document.getElementById('lab-effect-picker');
+    dom.labFramePicker = document.getElementById('lab-frame-picker');
+    dom.labCardPreview = document.getElementById('lab-card-preview');
+    dom.labHoverPreview = document.getElementById('lab-hover-preview');
+    dom.labRouletteRarity = document.getElementById('lab-roulette-rarity');
+    dom.btnLabSpin = document.getElementById('btn-lab-spin');
+    dom.labRoulette = document.getElementById('lab-roulette');
+    dom.labRouletteTrack = document.getElementById('lab-roulette-track');
+    dom.labRouletteResult = document.getElementById('lab-roulette-result');
+    dom.labSpriteFilters = Array.from(document.querySelectorAll('[data-lab-cat]'));
+    dom.labSpritesGrid = document.getElementById('lab-sprites-grid');
+    dom.btnLabUpdateBanner = document.getElementById('btn-lab-update-banner');
+    dom.btnLabResetErrorCd = document.getElementById('btn-lab-reset-error-cd');
   }
 
   // --- Conversion couleurs HSV <-> RGB <-> Hex ---
@@ -877,6 +912,7 @@
 
   function closeAllModals() {
     clearInlineConfirm();
+    stopAdminLab();
     dom.accountModal.classList.add('hidden');
     dom.adminModal.classList.add('hidden');
     if (Cosmetics) Cosmetics.closeAll();
@@ -1055,6 +1091,338 @@
     dom.resizeFeedback.className = 'form-feedback form-feedback--success';
     dom.resizeFeedback.textContent = `Toile redimensionnée en ${res.size.width} × ${res.size.height}.`;
     showToast(`Toile redimensionnée en ${res.size.width}×${res.size.height} !`, 'success');
+  }
+
+  // --- Labo de test réservé à l'admin (100% local, zéro écriture DB) ---
+  function stopAdminLab() {
+    if (labEffectRafId !== null) {
+      global.cancelAnimationFrame(labEffectRafId);
+      labEffectRafId = null;
+    }
+    if (labRouletteTimer !== null) {
+      global.clearTimeout(labRouletteTimer);
+      labRouletteTimer = null;
+    }
+  }
+
+  function triggerLabEffectPreview() {
+    labEffectStartMs = global.performance.now();
+    if (labEffectRafId !== null) return;
+
+    const tick = (now) => {
+      const user = Storage.getCurrentUser();
+      if (
+        !user ||
+        user.role !== 'admin' ||
+        dom.adminModal.classList.contains('hidden') ||
+        adminTab !== 'lab' ||
+        !dom.labEffectCanvas
+      ) {
+        labEffectRafId = null;
+        return;
+      }
+
+      const canvas = dom.labEffectCanvas;
+      const pctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const cell = 22;
+      const duration = Canvas.getEffectDuration ? Canvas.getEffectDuration(labEffectId) : 520;
+      const elapsed = (now - labEffectStartMs) % 1400;
+
+      pctx.clearRect(0, 0, w, h);
+      if (labEffectBg === 'light') {
+        pctx.fillStyle = '#f3eee4';
+        pctx.fillRect(0, 0, w, h);
+      } else if (labEffectBg === 'dark') {
+        pctx.fillStyle = '#0e0d12';
+        pctx.fillRect(0, 0, w, h);
+      } else {
+        pctx.fillStyle = '#353342';
+        pctx.fillRect(0, 0, w, h);
+        pctx.fillStyle = '#3f3c4f';
+        for (let gy = 0; gy < h; gy += cell) {
+          for (let gx = (gy / cell) % 2 === 0 ? 0 : cell; gx < w; gx += cell * 2) {
+            pctx.fillRect(gx, gy, cell, cell);
+          }
+        }
+      }
+
+      if (elapsed < duration && typeof Canvas.drawEffectPreview === 'function') {
+        Canvas.drawEffectPreview(pctx, cx, cy, cell, labEffectColor, labEffectId, elapsed / duration, 99);
+      } else {
+        pctx.fillStyle = labEffectColor;
+        pctx.fillRect(Math.round(cx - cell / 2), Math.round(cy - cell / 2), cell, cell);
+        pctx.strokeStyle = '#0a090d';
+        pctx.lineWidth = 2;
+        pctx.strokeRect(Math.round(cx - cell / 2), Math.round(cy - cell / 2), cell, cell);
+      }
+
+      labEffectRafId = global.requestAnimationFrame(tick);
+    };
+
+    labEffectRafId = global.requestAnimationFrame(tick);
+  }
+
+  function renderLabFrameAndHover() {
+    if (!CosmeticsCatalog) return;
+    if (dom.labCardPreview && Cosmetics && typeof Cosmetics.buildCardElement === 'function') {
+      dom.labCardPreview.innerHTML = '';
+      dom.labCardPreview.appendChild(
+        Cosmetics.buildCardElement({
+          username: 'AdminLabo',
+          pixelsPlaced: 42069,
+          rank: 1,
+          cosmetics: {
+            profile_frame: labFrameId,
+            equipped_effect: labEffectId,
+            equipped_badges: ['badge_prism', 'badge_crown', 'badge_duck_king'],
+            shelf_layout: [
+              'shelf_cat_arcade',
+              'shelf_espresso_gold',
+              'shelf_crt',
+              'shelf_bonsai',
+              'shelf_lava',
+              'shelf_duck'
+            ],
+            inventory: Object.fromEntries(
+              CosmeticsCatalog.getCollectibleItems().map((it) => [it.id, 1])
+            )
+          }
+        })
+      );
+    }
+
+    if (dom.labHoverPreview) {
+      dom.labHoverPreview.className = 'hw-panel hover-info lab-hover-preview';
+      if (labFrameId && labFrameId !== 'frame_default') {
+        dom.labHoverPreview.classList.add(`hover-info--${labFrameId}`);
+      }
+      dom.labHoverPreview.innerHTML = '';
+
+      const swatch = document.createElement('span');
+      swatch.className = 'hover-info__swatch';
+      swatch.style.backgroundColor = labEffectColor;
+
+      const meta = document.createElement('div');
+      meta.className = 'hover-info__meta';
+
+      const top = document.createElement('div');
+      top.className = 'hover-info__top';
+      top.textContent = '(128, 64) · 16×';
+
+      const author = document.createElement('span');
+      author.className = 'hover-info__author';
+      const chip = CosmeticsCatalog.createBadgeChip('badge_prism', 16);
+      if (chip) author.appendChild(chip);
+      const txt = document.createElement('span');
+      txt.textContent = 'Par AdminLabo';
+      author.appendChild(txt);
+
+      meta.append(top, author);
+      dom.labHoverPreview.append(swatch, meta);
+    }
+  }
+
+  function renderLabSpritesGrid() {
+    if (!dom.labSpritesGrid || !CosmeticsCatalog) return;
+    for (const btn of dom.labSpriteFilters) {
+      btn.classList.toggle('seg-btn--active', btn.dataset.labCat === labSpriteCat);
+    }
+    const items = CosmeticsCatalog.getAllItems().filter(
+      (it) => labSpriteCat === 'all' || it.category === labSpriteCat
+    );
+    dom.labSpritesGrid.innerHTML = '';
+    for (const item of items) {
+      const rar = CosmeticsCatalog.getRarityMeta(item.rarity);
+      const card = document.createElement('div');
+      card.className = `collection-card rarity-top--${item.rarity}`;
+      card.title = `${item.id} (${rar.label}) — ${item.desc}`;
+
+      const spriteBox = document.createElement('div');
+      spriteBox.className = 'collection-card__sprite';
+      spriteBox.appendChild(CosmeticsCatalog.createItemSVG(item.id, 48, false));
+
+      const name = document.createElement('div');
+      name.className = 'collection-card__name';
+      name.textContent = item.name;
+
+      const meta = document.createElement('div');
+      meta.className = 'collection-card__meta';
+      const rarEl = document.createElement('span');
+      rarEl.style.color = rar.color;
+      rarEl.textContent = rar.label;
+      meta.appendChild(rarEl);
+
+      card.append(spriteBox, name, meta);
+      dom.labSpritesGrid.appendChild(card);
+    }
+  }
+
+  function runLabSimulatedRoulette() {
+    const user = Storage.getCurrentUser();
+    if (!user || user.role !== 'admin' || !CosmeticsCatalog) return;
+    if (!dom.labRoulette || !dom.labRouletteTrack || !dom.labRouletteResult) return;
+
+    if (labRouletteTimer !== null) {
+      global.clearTimeout(labRouletteTimer);
+      labRouletteTimer = null;
+    }
+
+    const pool = CosmeticsCatalog.getCollectibleItems().filter((it) => it.gachaEligible);
+    const pick = (forcedRarity) => {
+      let rar = forcedRarity;
+      if (!rar) {
+        const r = Math.random();
+        rar = r < 0.03 ? 'legendary' : r < 0.14 ? 'epic' : r < 0.42 ? 'rare' : 'common';
+      }
+      const tier = pool.filter((it) => it.rarity === rar);
+      const src = tier.length > 0 ? tier : pool;
+      return src[Math.floor(Math.random() * src.length)];
+    };
+
+    const forced = dom.labRouletteRarity ? dom.labRouletteRarity.value : '';
+    const winItem = pick(forced || null);
+    const TOTAL_SLOTS = 36;
+    const WIN_INDEX = 29;
+    const STEP = 76;
+
+    dom.labRouletteResult.classList.add('hidden');
+    dom.labRouletteTrack.innerHTML = '';
+    for (let i = 0; i < TOTAL_SLOTS; i++) {
+      const it = i === WIN_INDEX ? winItem : pick(null);
+      const tile = document.createElement('div');
+      tile.className = `roulette-tile roulette-tile--${it.rarity}`;
+      tile.appendChild(CosmeticsCatalog.createItemSVG(it.id, 48, false));
+      const lbl = document.createElement('span');
+      lbl.className = 'roulette-tile__name';
+      lbl.textContent = it.name;
+      tile.appendChild(lbl);
+      dom.labRouletteTrack.appendChild(tile);
+    }
+
+    dom.labRoulette.classList.remove('hidden');
+    const vw = (dom.labRouletteTrack.parentElement && dom.labRouletteTrack.parentElement.clientWidth) || 520;
+    const winCenter = WIN_INDEX * STEP + 35;
+    const jitter = Math.round((Math.random() - 0.5) * 24);
+    const targetX = Math.round(vw / 2 - winCenter + jitter);
+
+    dom.labRouletteTrack.style.transition = 'none';
+    dom.labRouletteTrack.style.transform = 'translate3d(0, 0, 0)';
+    void dom.labRouletteTrack.offsetWidth;
+
+    dom.labRouletteTrack.style.transition = 'transform 3200ms cubic-bezier(0.08, 0.85, 0.12, 1)';
+    dom.labRouletteTrack.style.transform = `translate3d(${targetX}px, 0, 0)`;
+
+    labRouletteTimer = global.setTimeout(() => {
+      labRouletteTimer = null;
+      const winTile = dom.labRouletteTrack.children[WIN_INDEX];
+      if (winTile) winTile.classList.add('roulette-tile--winner');
+      if (Cosmetics && typeof Cosmetics.renderResultCard === 'function') {
+        Cosmetics.renderResultCard(dom.labRouletteResult, {
+          itemId: winItem.id,
+          isNew: true,
+          recipeName: 'Simulation Labo'
+        });
+      }
+    }, 3280);
+  }
+
+  function renderAdminLabView() {
+    const user = Storage.getCurrentUser();
+    if (!user || user.role !== 'admin' || !CosmeticsCatalog) return;
+
+    for (const btn of dom.labBgButtons) {
+      btn.classList.toggle('seg-btn--active', btn.dataset.labBg === labEffectBg);
+    }
+
+    if (dom.labSwatches) {
+      const sampleColors = ['#FF4500', '#FFFFFF', '#222222', '#51E9F4', '#3EE082'];
+      dom.labSwatches.innerHTML = '';
+      for (const hex of sampleColors) {
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = hex === labEffectColor ? 'lab-swatch lab-swatch--active' : 'lab-swatch';
+        sw.style.backgroundColor = hex;
+        sw.title = hex;
+        sw.addEventListener('click', () => {
+          labEffectColor = hex;
+          renderAdminLabView();
+          triggerLabEffectPreview();
+        });
+        dom.labSwatches.appendChild(sw);
+      }
+    }
+
+    if (dom.labEffectPicker) {
+      const effects = CosmeticsCatalog.getAllItems().filter((it) => it.category === 'effect');
+      dom.labEffectPicker.innerHTML = '';
+      for (const eff of effects) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = eff.id === labEffectId ? 'cos-visual-chip cos-visual-chip--active' : 'cos-visual-chip';
+        btn.appendChild(CosmeticsCatalog.createItemSVG(eff.id, 16, false));
+        const lbl = document.createElement('span');
+        lbl.textContent = eff.name;
+        btn.appendChild(lbl);
+        btn.addEventListener('click', () => {
+          labEffectId = eff.id;
+          renderAdminLabView();
+          triggerLabEffectPreview();
+        });
+        dom.labEffectPicker.appendChild(btn);
+      }
+    }
+
+    if (dom.labFramePicker) {
+      const frames = CosmeticsCatalog.getAllItems().filter((it) => it.category === 'frame');
+      dom.labFramePicker.innerHTML = '';
+      for (const fr of frames) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = fr.id === labFrameId ? 'cos-visual-chip cos-visual-chip--active' : 'cos-visual-chip';
+        btn.appendChild(CosmeticsCatalog.createItemSVG(fr.id, 16, false));
+        const lbl = document.createElement('span');
+        lbl.textContent = fr.name;
+        btn.appendChild(lbl);
+        btn.addEventListener('click', () => {
+          labFrameId = fr.id;
+          renderAdminLabView();
+        });
+        dom.labFramePicker.appendChild(btn);
+      }
+    }
+
+    renderLabFrameAndHover();
+    renderLabSpritesGrid();
+  }
+
+  function setAdminTab(tab) {
+    const user = Storage.getCurrentUser();
+    if (!user || user.role !== 'admin') return;
+
+    adminTab = tab === 'lab' ? 'lab' : 'manage';
+    const isManage = adminTab === 'manage';
+
+    if (dom.tabAdminManage) {
+      dom.tabAdminManage.classList.toggle('tab-btn--active', isManage);
+      dom.tabAdminManage.setAttribute('aria-selected', String(isManage));
+    }
+    if (dom.tabAdminLab) {
+      dom.tabAdminLab.classList.toggle('tab-btn--active', !isManage);
+      dom.tabAdminLab.setAttribute('aria-selected', String(!isManage));
+    }
+    if (dom.adminManageView) dom.adminManageView.classList.toggle('hidden', !isManage);
+    if (dom.adminLabView) dom.adminLabView.classList.toggle('hidden', isManage);
+
+    if (isManage) {
+      stopAdminLab();
+    } else {
+      renderAdminLabView();
+      triggerLabEffectPreview();
+    }
   }
 
   function recordLocalAction(key, colorOrNull) {
@@ -2489,9 +2857,63 @@
       if (!user || user.role !== 'admin') return;
       dom.friendFeedback.textContent = '';
       dom.resizeFeedback.textContent = '';
+      setAdminTab('manage');
       renderAdminPanel();
       openModal(dom.adminModal);
     });
+
+    if (dom.tabAdminManage) {
+      dom.tabAdminManage.addEventListener('click', () => setAdminTab('manage'));
+    }
+    if (dom.tabAdminLab) {
+      dom.tabAdminLab.addEventListener('click', () => setAdminTab('lab'));
+    }
+    if (dom.btnLabReplayEffect) {
+      dom.btnLabReplayEffect.addEventListener('click', triggerLabEffectPreview);
+    }
+    for (const btn of dom.labBgButtons) {
+      btn.addEventListener('click', () => {
+        labEffectBg = btn.dataset.labBg || 'checker';
+        renderAdminLabView();
+      });
+    }
+    if (dom.btnLabPlayCanvas) {
+      dom.btnLabPlayCanvas.addEventListener('click', () => {
+        const user = Storage.getCurrentUser();
+        if (!user || user.role !== 'admin') return;
+        const center = Canvas.getCenterGridCell ? Canvas.getCenterGridCell() : { x: 50, y: 50 };
+        closeAllModals();
+        Canvas.playEffect(center.x, center.y, labEffectColor, labEffectId);
+        showToast(`Effet "${labEffectId}" joué en (${center.x}, ${center.y}) sans écriture DB.`, 'info');
+      });
+    }
+    if (dom.btnLabSpin) {
+      dom.btnLabSpin.addEventListener('click', runLabSimulatedRoulette);
+    }
+    for (const btn of dom.labSpriteFilters) {
+      btn.addEventListener('click', () => {
+        labSpriteCat = btn.dataset.labCat || 'all';
+        renderLabSpritesGrid();
+      });
+    }
+    if (dom.btnLabUpdateBanner) {
+      dom.btnLabUpdateBanner.addEventListener('click', () => {
+        const user = Storage.getCurrentUser();
+        if (!user || user.role !== 'admin') return;
+        showUpdateBanner();
+        showToast('Bannière de mise à jour affichée.', 'info');
+      });
+    }
+    if (dom.btnLabResetErrorCd) {
+      dom.btnLabResetErrorCd.addEventListener('click', () => {
+        const user = Storage.getCurrentUser();
+        if (!user || user.role !== 'admin') return;
+        errorScanCooldownUntil = 0;
+        persistErrorScanCooldown(0);
+        renderWorkshopPanel();
+        showToast('Cooldown Vérif. erreurs réinitialisé.', 'success');
+      });
+    }
 
     document.querySelectorAll('[data-close-modal]').forEach((el) => {
       el.addEventListener('click', closeAllModals);
