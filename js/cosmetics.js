@@ -21,6 +21,8 @@
   let collectionFilter = 'all';
   let selectedCollectionId = null;
   let isOpeningCapsule = false;
+  let rouletteTimer = null;
+  let pendingCapsuleResult = null;
 
   // Boucle d'aperçu animé de l'effet équipé (active uniquement sur l'onglet Ma Carte)
   let previewRafId = null;
@@ -58,6 +60,9 @@
     dom.capsuleMilestoneFill = document.getElementById('capsule-milestone-fill');
     dom.capsuleMilestoneText = document.getElementById('capsule-milestone-text');
     dom.btnOpenCapsule = document.getElementById('btn-open-capsule');
+    dom.capsuleRoulette = document.getElementById('capsule-roulette');
+    dom.capsuleRouletteTrack = document.getElementById('capsule-roulette-track');
+    dom.btnSkipRoulette = document.getElementById('btn-skip-roulette');
     dom.capsuleReveal = document.getElementById('capsule-reveal');
 
     // Établi de fusion
@@ -229,6 +234,9 @@
     if (tab !== 'card') {
       stopEffectPreview();
     }
+    if (tab !== 'capsules' && pendingCapsuleResult) {
+      finishRoulette(true);
+    }
 
     if (tab === 'capsules') renderCapsulesView();
     else if (tab === 'forge') renderForgeView();
@@ -253,6 +261,9 @@
   }
 
   function closeAll() {
+    if (pendingCapsuleResult) {
+      finishRoulette(true);
+    }
     stopEffectPreview();
     if (dom.cosmeticsModal) dom.cosmeticsModal.classList.add('hidden');
     if (dom.profileCardModal) dom.profileCardModal.classList.add('hidden');
@@ -380,34 +391,152 @@
     container.classList.remove('hidden');
   }
 
-  async function handleOpenCapsule() {
-    if (isOpeningCapsule) return;
-    isOpeningCapsule = true;
-    dom.capsuleReveal.classList.add('hidden');
-    dom.capsuleVisual.classList.add('capsule-visual--shaking');
-    renderCapsulesView();
+  function pickWeightedGachaDecoy(pool, forcedRarity = null) {
+    let rarity = forcedRarity;
+    if (!rarity) {
+      const r = Math.random();
+      rarity = r < 0.03 ? 'legendary' : r < 0.14 ? 'epic' : r < 0.42 ? 'rare' : 'common';
+    }
+    const tier = pool.filter((it) => it.rarity === rarity);
+    const source = tier.length > 0 ? tier : pool;
+    return source[Math.floor(Math.random() * source.length)];
+  }
 
-    const [res] = await Promise.all([
-      Storage.openCapsule(),
-      new Promise((resolve) => global.setTimeout(resolve, 520))
-    ]);
+  function finishRoulette(skipped = false) {
+    if (rouletteTimer !== null) {
+      global.clearTimeout(rouletteTimer);
+      rouletteTimer = null;
+    }
 
-    dom.capsuleVisual.classList.remove('capsule-visual--shaking');
+    const pending = pendingCapsuleResult;
+    pendingCapsuleResult = null;
     isOpeningCapsule = false;
 
-    if (!res.ok) {
+    if (dom.capsuleVisual) {
+      dom.capsuleVisual.classList.remove('capsule-visual--shaking');
+    }
+    if (dom.btnSkipRoulette) {
+      dom.btnSkipRoulette.classList.add('hidden');
+    }
+
+    if (!pending) {
       renderCapsulesView();
-      notifyToast(res.error, 'warning');
       return;
+    }
+
+    if (dom.capsuleRouletteTrack) {
+      if (skipped) {
+        dom.capsuleRouletteTrack.style.transition = 'none';
+        dom.capsuleRouletteTrack.style.transform = `translate3d(${pending.targetX}px, 0, 0)`;
+      }
+      const winTile = dom.capsuleRouletteTrack.children[pending.winIndex];
+      if (winTile) {
+        winTile.classList.add('roulette-tile--winner');
+      }
     }
 
     renderCapsulesView();
     updateHeaderBadge();
     renderItemResultCard(dom.capsuleReveal, {
-      itemId: res.item_id,
-      isNew: res.is_new,
-      count: res.count
+      itemId: pending.res.item_id,
+      isNew: pending.res.is_new,
+      count: pending.res.count
     });
+  }
+
+  async function handleOpenCapsule() {
+    if (isOpeningCapsule) return;
+    isOpeningCapsule = true;
+    if (rouletteTimer !== null) {
+      global.clearTimeout(rouletteTimer);
+      rouletteTimer = null;
+    }
+    pendingCapsuleResult = null;
+
+    dom.capsuleReveal.classList.add('hidden');
+    if (dom.capsuleRoulette) dom.capsuleRoulette.classList.add('hidden');
+    dom.capsuleVisual.classList.add('capsule-visual--shaking');
+    renderCapsulesView();
+
+    const res = await Storage.openCapsule();
+    if (!res.ok) {
+      dom.capsuleVisual.classList.remove('capsule-visual--shaking');
+      isOpeningCapsule = false;
+      renderCapsulesView();
+      notifyToast(res.error, 'warning');
+      return;
+    }
+
+    if (!dom.capsuleRoulette || !dom.capsuleRouletteTrack) {
+      dom.capsuleVisual.classList.remove('capsule-visual--shaking');
+      isOpeningCapsule = false;
+      renderCapsulesView();
+      updateHeaderBadge();
+      renderItemResultCard(dom.capsuleReveal, {
+        itemId: res.item_id,
+        isNew: res.is_new,
+        count: res.count
+      });
+      return;
+    }
+
+    // Construit la bande de 36 cases avec le vrai lot serveur en position 29
+    const TOTAL_SLOTS = 36;
+    const WIN_INDEX = 29;
+    const TILE_W = 70;
+    const TILE_GAP = 6;
+    const STEP = TILE_W + TILE_GAP;
+    const pool = Catalog.getCollectibleItems().filter((it) => it.gachaEligible);
+
+    dom.capsuleRouletteTrack.innerHTML = '';
+    for (let i = 0; i < TOTAL_SLOTS; i++) {
+      let item;
+      if (i === WIN_INDEX) {
+        item = Catalog.getItem(res.item_id);
+      } else if (i === WIN_INDEX - 1 || i === WIN_INDEX + 1) {
+        // Ajoute un peu de suspense juste à côté de la case gagnante
+        const teaserRarity = Math.random() < 0.35 ? 'legendary' : 'epic';
+        item = pickWeightedGachaDecoy(pool, teaserRarity);
+      } else {
+        item = pickWeightedGachaDecoy(pool);
+      }
+      if (!item) continue;
+
+      const tile = document.createElement('div');
+      tile.className = `roulette-tile roulette-tile--${item.rarity}`;
+      tile.appendChild(Catalog.createItemSVG(item.id, 48, false));
+      const lbl = document.createElement('span');
+      lbl.className = 'roulette-tile__name';
+      lbl.textContent = item.name;
+      tile.appendChild(lbl);
+      dom.capsuleRouletteTrack.appendChild(tile);
+    }
+
+    dom.capsuleRoulette.classList.remove('hidden');
+    if (dom.btnSkipRoulette) {
+      dom.btnSkipRoulette.classList.remove('hidden');
+    }
+
+    const viewportWidth =
+      (dom.capsuleRouletteTrack.parentElement && dom.capsuleRouletteTrack.parentElement.clientWidth) || 520;
+    const winCenter = WIN_INDEX * STEP + TILE_W / 2;
+    const jitter = Math.round((Math.random() - 0.5) * 24);
+    const targetX = Math.round(viewportWidth / 2 - winCenter + jitter);
+
+    pendingCapsuleResult = {
+      res,
+      winIndex: WIN_INDEX,
+      targetX
+    };
+
+    dom.capsuleRouletteTrack.style.transition = 'none';
+    dom.capsuleRouletteTrack.style.transform = 'translate3d(0, 0, 0)';
+    void dom.capsuleRouletteTrack.offsetWidth;
+
+    dom.capsuleRouletteTrack.style.transition = 'transform 3200ms cubic-bezier(0.08, 0.85, 0.12, 1)';
+    dom.capsuleRouletteTrack.style.transform = `translate3d(${targetX}px, 0, 0)`;
+
+    rouletteTimer = global.setTimeout(() => finishRoulette(false), 3280);
   }
 
   // --- ONGLET ÉTABLI DE FUSION ---
@@ -1095,6 +1224,9 @@
 
     if (dom.btnOpenCapsule) {
       dom.btnOpenCapsule.addEventListener('click', handleOpenCapsule);
+    }
+    if (dom.btnSkipRoulette) {
+      dom.btnSkipRoulette.addEventListener('click', () => finishRoulette(true));
     }
 
     if (dom.tabForgeRarity) {

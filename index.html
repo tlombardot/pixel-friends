@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pixel Friends</title>
-  <link rel="stylesheet" href="style.css?v=2026-12-17-7" />
+  <link rel="stylesheet" href="style.css?v=2026-12-18-1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" defer></script>
-  <script src="js/config.js?v=2026-12-17-7" defer></script>
-  <script src="js/storage.js?v=2026-12-17-7" defer></script>
-  <script src="js/rules.js?v=2026-12-17-7" defer></script>
-  <script src="js/mask.js?v=2026-12-17-7" defer></script>
-  <script src="js/cosmetics-catalog.js?v=2026-12-17-7" defer></script>
-  <script src="js/cosmetics.js?v=2026-12-17-7" defer></script>
-  <script src="js/canvas.js?v=2026-12-17-7" defer></script>
-  <script src="js/ui.js?v=2026-12-17-7" defer></script>
+  <script src="js/config.js?v=2026-12-18-1" defer></script>
+  <script src="js/storage.js?v=2026-12-18-1" defer></script>
+  <script src="js/rules.js?v=2026-12-18-1" defer></script>
+  <script src="js/mask.js?v=2026-12-18-1" defer></script>
+  <script src="js/cosmetics-catalog.js?v=2026-12-18-1" defer></script>
+  <script src="js/cosmetics.js?v=2026-12-18-1" defer></script>
+  <script src="js/canvas.js?v=2026-12-18-1" defer></script>
+  <script src="js/ui.js?v=2026-12-18-1" defer></script>
 </head>
 <body>
   <!-- Toile plein écran -->
@@ -639,6 +639,14 @@
             <button id="btn-open-capsule" type="button" class="btn btn--primary btn--full">Tirer une capsule</button>
             <p class="capsule-rates">Commun 58% · Rare 28% · Épique 11% · Légendaire 3%</p>
           </div>
+        </div>
+        <div id="capsule-roulette" class="capsule-roulette hidden" aria-hidden="true">
+          <div class="capsule-roulette__marker capsule-roulette__marker--top"></div>
+          <div class="capsule-roulette__viewport">
+            <div id="capsule-roulette-track" class="capsule-roulette__track"></div>
+          </div>
+          <div class="capsule-roulette__marker capsule-roulette__marker--bottom"></div>
+          <button id="btn-skip-roulette" type="button" class="hw-btn hw-btn--sm capsule-roulette__skip">Passer</button>
         </div>
         <div id="capsule-reveal" class="reveal-card hidden" aria-live="polite"></div>
       </div>

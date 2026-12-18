@@ -41,9 +41,34 @@
 
   // Atelier & Condensateur
   let highlighterActive = false;
+  let errorScanExpiresAt = 0;
+  let errorScanCooldownUntil = loadErrorScanCooldown();
   let activeTimedTool = null; // { tool: 'magnet' | 'continuous', expiresAt: number }
   let workshopTickTimer = null;
   const claimedMaskSigs = new Set();
+
+  function loadErrorScanCooldown() {
+    try {
+      const raw = global.localStorage && global.localStorage.getItem(Config.STORAGE_KEYS.ERROR_SCAN_COOLDOWN);
+      const ts = raw ? Number(raw) : 0;
+      return Number.isFinite(ts) && ts > Date.now() ? ts : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  function persistErrorScanCooldown(until) {
+    try {
+      if (!global.localStorage) return;
+      if (until > Date.now()) {
+        global.localStorage.setItem(Config.STORAGE_KEYS.ERROR_SCAN_COOLDOWN, String(until));
+      } else {
+        global.localStorage.removeItem(Config.STORAGE_KEYS.ERROR_SCAN_COOLDOWN);
+      }
+    } catch (_) {
+      // Ignore les restrictions de stockage local
+    }
+  }
 
   const dom = {};
 
@@ -509,6 +534,9 @@
     if (highlighterActive) {
       refreshHighlighterOverlay();
     }
+    if (errorScanExpiresAt > 0) {
+      refreshErrorHighlightOverlay();
+    }
   }
 
   function selectColor(color, saveRecent = false) {
@@ -552,6 +580,25 @@
     }
   }
 
+  const HOVER_FRAME_CLASSES = [
+    'hover-info--frame_blueprint',
+    'hover-info--frame_crt',
+    'hover-info--frame_amber',
+    'hover-info--frame_neon',
+    'hover-info--frame_gold',
+    'hover-info--frame_chroma'
+  ];
+
+  function applyHoverFrame(frameId) {
+    if (!dom.hoverInfo) return;
+    dom.hoverInfo.classList.remove(...HOVER_FRAME_CLASSES);
+    if (!frameId || frameId === 'frame_default') return;
+    const cls = `hover-info--${frameId}`;
+    if (HOVER_FRAME_CLASSES.includes(cls)) {
+      dom.hoverInfo.classList.add(cls);
+    }
+  }
+
   function updateHoverTooltip(x, y) {
     lastHover = { x, y };
     if (x === null || y === null) {
@@ -559,6 +606,7 @@
       dom.hoverAuthor.textContent = 'Survolez la toile';
       dom.hoverSwatch.style.backgroundColor = 'var(--well)';
       dom.hoverMaskChip.classList.add('hidden');
+      applyHoverFrame(null);
       return;
     }
 
@@ -569,6 +617,7 @@
     dom.hoverAuthor.innerHTML = '';
     if (pixel && pixel.author) {
       const cos = Storage.getPlayerCosmeticsByUsername(pixel.author);
+      applyHoverFrame(cos && cos.profile_frame);
       const primaryBadgeId = cos && Array.isArray(cos.equipped_badges) ? cos.equipped_badges[0] : null;
       if (primaryBadgeId && CosmeticsCatalog) {
         const chip = CosmeticsCatalog.createBadgeChip(primaryBadgeId, 16);
@@ -578,6 +627,7 @@
       txt.textContent = `Par ${pixel.author}`;
       dom.hoverAuthor.appendChild(txt);
     } else {
+      applyHoverFrame(null);
       dom.hoverAuthor.textContent = 'Pixel vierge';
     }
 
@@ -676,6 +726,9 @@
 
     if (highlighterActive) {
       refreshHighlighterOverlay();
+    }
+    if (errorScanExpiresAt > 0) {
+      refreshErrorHighlightOverlay();
     }
   }
 
@@ -1872,6 +1925,24 @@
     Canvas.setHighlightCells(cells);
   }
 
+  function refreshErrorHighlightOverlay() {
+    if (errorScanExpiresAt <= Date.now() || !Mask.getState().active) {
+      Canvas.setErrorHighlightCells([]);
+      return;
+    }
+    Canvas.setErrorHighlightCells(Mask.getWrongCells(Storage.getCanvas()));
+  }
+
+  function stopErrorScan(triggerCooldown = true) {
+    errorScanExpiresAt = 0;
+    Canvas.setErrorHighlightCells([]);
+    if (triggerCooldown) {
+      errorScanCooldownUntil = Date.now() + Config.WORKSHOP.ERROR_SCAN_COOLDOWN_MS;
+      persistErrorScanCooldown(errorScanCooldownUntil);
+    }
+    renderWorkshopPanel();
+  }
+
   function stopActiveWorkshopTool(silent = false) {
     const hadTimed = Boolean(activeTimedTool);
     activeTimedTool = null;
@@ -1894,6 +1965,36 @@
 
     const stats = Storage.getCurrentUserStats();
     const unlocks = Rules.getWorkshopUnlocks(stats);
+
+    if (toolId === 'error_scan') {
+      if (errorScanExpiresAt > Date.now()) {
+        stopErrorScan(true);
+        showToast('Vérification des erreurs coupée (recharge 45s).', 'info');
+        return;
+      }
+      if (!Mask.getState().active) {
+        showToast('Charge d\'abord un masque pour vérifier les erreurs.', 'warning');
+        return;
+      }
+      const cdRem = errorScanCooldownUntil - Date.now();
+      if (cdRem > 0) {
+        showToast(`Vérif. erreurs en recharge (${Math.ceil(cdRem / 1000)}s).`, 'warning');
+        return;
+      }
+      const wrongCells = Mask.getWrongCells(Storage.getCanvas());
+      if (wrongCells.length === 0) {
+        showToast('Aucune erreur détectée sur le masque !', 'success');
+        return;
+      }
+      errorScanExpiresAt = Date.now() + Config.WORKSHOP.ERROR_SCAN_DURATION_MS;
+      Canvas.setErrorHighlightCells(wrongCells);
+      renderWorkshopPanel();
+      showToast(
+        `${wrongCells.length} erreur${wrongCells.length > 1 ? 's' : ''} surlignée${wrongCells.length > 1 ? 's' : ''} en rouge (15s).`,
+        'info'
+      );
+      return;
+    }
 
     if (toolId === 'highlighter') {
       if (!unlocks.highlighter) {
@@ -2018,9 +2119,12 @@
       dom.capThermal.textContent = 'Prêt';
     }
 
+    const errorScanActive = errorScanExpiresAt > Date.now();
+    const errorScanCdMs = Math.max(0, errorScanCooldownUntil - Date.now());
+
     if (dom.workshopBtnLed) {
       dom.workshopBtnLed.className = 'led';
-      if (activeTimedTool || highlighterActive || Canvas.getTool() === 'bucket') {
+      if (activeTimedTool || highlighterActive || errorScanActive || Canvas.getTool() === 'bucket') {
         dom.workshopBtnLed.classList.add('led--approved');
       } else if (cap.charges > 0) {
         dom.workshopBtnLed.classList.add('led--pending');
@@ -2044,12 +2148,36 @@
       dom.workshopActiveTimer.textContent = '1 clic';
       dom.workshopActivePill.classList.remove('hidden');
       dom.workshopPillText.textContent = 'Mini-seau prêt (16 px max)';
+    } else if (errorScanActive) {
+      const remSec = Math.ceil((errorScanExpiresAt - Date.now()) / 1000);
+      dom.workshopActiveBar.classList.remove('hidden');
+      dom.workshopActiveLabel.textContent = 'Vérif. erreurs';
+      dom.workshopActiveTimer.textContent = `${remSec}s`;
+      dom.workshopActivePill.classList.remove('hidden');
+      dom.workshopPillText.textContent = `Erreurs · ${remSec}s`;
     } else {
       dom.workshopActiveBar.classList.add('hidden');
       dom.workshopActivePill.classList.add('hidden');
     }
 
+    const errorBtnLabel = errorScanActive
+      ? `Stop (${Math.ceil((errorScanExpiresAt - Date.now()) / 1000)}s)`
+      : errorScanCdMs > 0
+        ? `Pause (${Math.ceil(errorScanCdMs / 1000)}s)`
+        : 'Activer';
+
     const tools = [
+      {
+        id: 'error_scan',
+        name: 'Vérif. erreurs',
+        cost: 'Gratuit · 15s / 45s',
+        unlocked: errorScanCdMs <= 0,
+        active: errorScanActive,
+        req: `Recharge ${Math.ceil(errorScanCdMs / 1000)}s`,
+        desc: 'Surligne en rouge pendant 15s les pixels déjà posés sur ton masque qui n\'ont pas la bonne couleur.',
+        btnLabel: errorBtnLabel,
+        freeAlwaysUnlocked: true
+      },
       {
         id: 'highlighter',
         name: 'Surligneur',
@@ -2097,7 +2225,7 @@
       const card = document.createElement('div');
       card.className = 'workshop-tool-card';
       if (t.active) card.classList.add('workshop-tool-card--active');
-      if (!t.unlocked) card.classList.add('workshop-tool-card--locked');
+      if (!t.unlocked && !t.freeAlwaysUnlocked) card.classList.add('workshop-tool-card--locked');
 
       const top = document.createElement('div');
       top.className = 'workshop-tool-card__top';
@@ -2118,12 +2246,12 @@
 
       const status = document.createElement('span');
       status.className = 'workshop-tool-card__req';
-      status.textContent = t.unlocked ? 'Débloqué' : t.req;
+      status.textContent = t.unlocked ? (t.freeAlwaysUnlocked ? 'Prêt' : 'Débloqué') : t.req;
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = t.active ? 'hw-btn hw-btn--sm hw-btn--active' : 'hw-btn hw-btn--sm';
-      btn.textContent = t.unlocked ? t.btnLabel : 'Verrouillé';
+      btn.textContent = t.unlocked || t.freeAlwaysUnlocked ? t.btnLabel : 'Verrouillé';
       btn.disabled = !t.unlocked;
       btn.addEventListener('click', () => activateWorkshopTool(t.id));
 
@@ -2147,6 +2275,22 @@
         changed = true;
       }
 
+      if (errorScanExpiresAt > 0) {
+        if (Date.now() >= errorScanExpiresAt) {
+          stopErrorScan(true);
+          showToast('Fin du surlignage d\'erreurs (recharge 45s).', 'info');
+          changed = true;
+        } else {
+          changed = true;
+        }
+      } else if (errorScanCooldownUntil > 0) {
+        if (Date.now() >= errorScanCooldownUntil) {
+          errorScanCooldownUntil = 0;
+          persistErrorScanCooldown(0);
+        }
+        changed = true;
+      }
+
       if (user && user.approved) {
         const capBefore = Rules.getWorkshopState(user.id);
         if (Rules.tryRechargeCapacitor(user.id)) {
@@ -2157,7 +2301,7 @@
         }
       }
 
-      if (changed && (!dom.workshopPanel.classList.contains('hidden') || activeTimedTool)) {
+      if (changed && (!dom.workshopPanel.classList.contains('hidden') || activeTimedTool || errorScanExpiresAt > 0)) {
         renderWorkshopPanel();
       }
     }, 1000);
@@ -2290,7 +2434,14 @@
 
     dom.btnWorkshop.addEventListener('click', () => toggleWorkshop());
     dom.btnCloseWorkshop.addEventListener('click', () => toggleWorkshop(false));
-    dom.btnStopWorkshopTool.addEventListener('click', () => stopActiveWorkshopTool(true));
+    dom.btnStopWorkshopTool.addEventListener('click', () => {
+      if (activeTimedTool || Canvas.getTool() === 'bucket') {
+        stopActiveWorkshopTool(true);
+      } else if (errorScanExpiresAt > Date.now()) {
+        stopErrorScan(true);
+        showToast('Vérification des erreurs coupée.', 'info');
+      }
+    });
 
     dom.btnLeaderboard.addEventListener('click', () => toggleLeaderboard());
     dom.btnCloseLeaderboard.addEventListener('click', () => toggleLeaderboard(false));

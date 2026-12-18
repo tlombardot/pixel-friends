@@ -53,6 +53,8 @@
       CONTINUOUS_DURATION_MS: 20 * 1000,
       BUCKET_MAX_PIXELS: 16,
       BUCKET_COOLDOWN_MS: 10 * 1000,
+      ERROR_SCAN_DURATION_MS: 15 * 1000,
+      ERROR_SCAN_COOLDOWN_MS: 45 * 1000,
       UNLOCKS: Object.freeze({
         highlighter: Object.freeze({ pixels: 3000 }),
         magnet: Object.freeze({ pixels: 15000 }),
@@ -75,7 +77,8 @@
       VIEW: 'pixelwar_view_v1',
       LAST_VISIT: 'pixelwar_last_visit_v1',
       WORKSHOP: 'pixelwar_workshop_v1',
-      SHOW_OTHER_EFFECTS: 'pixelwar_other_effects_v1'
+      SHOW_OTHER_EFFECTS: 'pixelwar_other_effects_v1',
+      ERROR_SCAN_COOLDOWN: 'pixelwar_error_scan_cd_v1'
     }),
 
     // Configuration publique Supabase (sécurisée par RLS côté Postgres)

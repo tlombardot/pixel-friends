@@ -674,6 +674,54 @@
   }
 
   /**
+   * Retourne les cases déjà posées sur le masque dont la couleur diverge du modèle (Vérif. erreurs).
+   */
+  function getWrongCells(canvasMap) {
+    if (!state.active || !state.visible || state.pixelGrid.length === 0 || !state.pixelRgb) return [];
+
+    const bounds = getGridBounds();
+    const map = canvasMap && typeof canvasMap === 'object' ? canvasMap : {};
+    const rgbCache = new Map();
+    const result = [];
+
+    for (let ly = 0; ly < state.height; ly++) {
+      const gy = state.y + ly;
+      if (gy < 0 || gy >= bounds.height) continue;
+      for (let lx = 0; lx < state.width; lx++) {
+        const gx = state.x + lx;
+        if (gx < 0 || gx >= bounds.width) continue;
+        const cellIdx = ly * state.width + lx;
+        if (!state.pixelGrid[cellIdx]) continue;
+
+        const existing = map[`${gx},${gy}`];
+        if (!existing || !existing.color) continue;
+
+        const keyHex = existing.color.toUpperCase();
+        let placedRgb = rgbCache.get(keyHex);
+        if (placedRgb === undefined) {
+          placedRgb = parseHexRgb(keyHex);
+          rgbCache.set(keyHex, placedRgb);
+        }
+        if (!placedRgb) continue;
+
+        const rgbOffset = cellIdx * 3;
+        const dist = colorDistance(
+          state.pixelRgb[rgbOffset],
+          state.pixelRgb[rgbOffset + 1],
+          state.pixelRgb[rgbOffset + 2],
+          placedRgb[0],
+          placedRgb[1],
+          placedRgb[2]
+        );
+        if (dist > COLOR_MATCH_TOLERANCE) {
+          result.push({ x: gx, y: gy });
+        }
+      }
+    }
+    return result;
+  }
+
+  /**
    * Remplissage contigu sécurisé dans le masque (plafonné à 16 pixels, ignore les pixels d'autrui).
    */
   function getContiguousFillCells(startX, startY, canvasMap, currentUsername, maxCount = 16) {
@@ -873,6 +921,7 @@
     isColorClose,
     getMaskSignature,
     getMatchingRemainingCells,
+    getWrongCells,
     getContiguousFillCells,
     getProgress,
     getState,

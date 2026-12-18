@@ -53,6 +53,7 @@
     showRecentHalo: false,
     recentHaloPixels: [],
     highlightCells: [],
+    errorCells: [],
     cameraAnim: null,
     rafId: null
   };
@@ -757,6 +758,39 @@
     return true;
   }
 
+  function renderErrorHighlightCells(now) {
+    if (state.errorCells.length === 0) return false;
+    const pulse = 0.55 + 0.4 * Math.sin(now / 180);
+    const w = state.viewportWidth;
+    const h = state.viewportHeight;
+    const size = Math.max(4, state.scale);
+    const pad = (size - state.scale) / 2;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 71, 87, ${(pulse * 0.28).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(255, 71, 87, ${pulse.toFixed(2)})`;
+    ctx.lineWidth = state.scale >= 8 ? 2 : 1.5;
+
+    for (const cell of state.errorCells) {
+      const px = state.offsetX + cell.x * state.scale - pad;
+      const py = state.offsetY + cell.y * state.scale - pad;
+      if (px + size < 0 || py + size < 0 || px > w || py > h) continue;
+      ctx.fillRect(px, py, size, size);
+      ctx.strokeRect(px, py, size, size);
+      if (state.scale >= 10) {
+        const inset = Math.max(2, Math.round(size * 0.22));
+        ctx.beginPath();
+        ctx.moveTo(px + inset, py + inset);
+        ctx.lineTo(px + size - inset, py + size - inset);
+        ctx.moveTo(px + size - inset, py + inset);
+        ctx.lineTo(px + inset, py + size - inset);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    return true;
+  }
+
   function stepCameraAnimation(now) {
     const anim = state.cameraAnim;
     if (!anim) return false;
@@ -932,7 +966,8 @@
     renderPlacementAnimations(now);
     const animatingHalo = renderRecentHalo(now);
     const animatingHighlight = renderHighlightCells(now);
-    if (animatingCamera || animatingHalo || animatingHighlight) {
+    const animatingErrors = renderErrorHighlightCells(now);
+    if (animatingCamera || animatingHalo || animatingHighlight || animatingErrors) {
       scheduleRender();
     }
   }
@@ -1314,6 +1349,11 @@
     scheduleRender();
   }
 
+  function setErrorHighlightCells(cells) {
+    state.errorCells = Array.isArray(cells) ? cells : [];
+    scheduleRender();
+  }
+
   /**
    * Centre la toile dans le viewport en adaptant le niveau de zoom initial.
    */
@@ -1435,6 +1475,7 @@
     panToGrid,
     setRecentHalo,
     setHighlightCells,
+    setErrorHighlightCells,
     centerView,
     restoreView,
     setGridVisible,
